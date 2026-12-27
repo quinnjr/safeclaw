@@ -108,18 +108,10 @@ pub struct Config {
 
 // -- MCP ---------------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct McpConfig {
     #[serde(default)]
     pub servers: Vec<McpServerEntry>,
-}
-
-impl Default for McpConfig {
-    fn default() -> Self {
-        Self {
-            servers: Vec::new(),
-        }
-    }
 }
 
 /// A single MCP server entry in the config.
@@ -166,7 +158,7 @@ fn default_mcp_transport() -> String {
 
 // -- Federation --------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct FederationConfig {
     /// Enable multi-node federation.
     #[serde(default)]
@@ -180,16 +172,6 @@ pub struct FederationConfig {
     /// Peers use this to connect back.
     #[serde(default)]
     pub advertise_address: String,
-}
-
-impl Default for FederationConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            node_name: String::new(),
-            advertise_address: String::new(),
-        }
-    }
 }
 
 // -- Security ----------------------------------------------------------------
@@ -449,7 +431,7 @@ pub struct BrowserToolConfig {
     pub headless: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct MessageToolConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
@@ -497,16 +479,10 @@ impl Default for DocumentToolConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct ScreenToolConfig {
     #[serde(default)]
     pub enabled: bool,
-}
-
-impl Default for ScreenToolConfig {
-    fn default() -> Self {
-        Self { enabled: false }
-    }
 }
 
 /// Robinhood agentic paper-trading tool. Disabled by default, and requires
@@ -574,7 +550,7 @@ impl Default for DashboardConfig {
 
 // -- Telegram ------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct TelegramConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -653,7 +629,7 @@ impl Default for IMessageConfig {
 
 // -- Twilio --------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct TwilioConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -665,16 +641,6 @@ pub struct TwilioConfig {
     /// Allowed destination phone numbers.
     #[serde(default)]
     pub allowed_numbers: Vec<String>,
-}
-
-impl Default for TwilioConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            from_number: String::new(),
-            allowed_numbers: Vec::new(),
-        }
-    }
 }
 
 // -- Android SMS ---------------------------------------------------------
@@ -709,7 +675,7 @@ impl Default for AndroidSmsConfig {
 
 // -- Discord -------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct DiscordConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -719,16 +685,6 @@ pub struct DiscordConfig {
 
     #[serde(default)]
     pub allowed_channel_ids: Vec<u64>,
-}
-
-impl Default for DiscordConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            allowed_guild_ids: Vec::new(),
-            allowed_channel_ids: Vec::new(),
-        }
-    }
 }
 
 // -- Signal --------------------------------------------------------------
@@ -762,7 +718,7 @@ impl Default for SignalConfig {
 
 // -- Slack ---------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct SlackConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -772,18 +728,9 @@ pub struct SlackConfig {
     pub allowed_channel_ids: Vec<String>,
 }
 
-impl Default for SlackConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            allowed_channel_ids: Vec::new(),
-        }
-    }
-}
-
 // -- Matrix --------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct MatrixConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -801,20 +748,9 @@ pub struct MatrixConfig {
     pub allowed_room_ids: Vec<String>,
 }
 
-impl Default for MatrixConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            homeserver: String::new(),
-            user_id: None,
-            allowed_room_ids: Vec::new(),
-        }
-    }
-}
-
 // -- Email ---------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct EmailConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -822,15 +758,6 @@ pub struct EmailConfig {
     /// Monitor inbox for new messages every N seconds (0 = disabled).
     #[serde(default)]
     pub monitor_interval_secs: u64,
-}
-
-impl Default for EmailConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            monitor_interval_secs: 0,
-        }
-    }
 }
 
 // -- Sessions ------------------------------------------------------------
@@ -851,7 +778,7 @@ fn default_session_max_turns() -> usize {
 
 // -- Plugins -------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct PluginsConfig {
     /// Global plugin directory (default: ~/.config/safeclaw/plugins).
     /// Empty string means use the default path.
@@ -866,16 +793,6 @@ pub struct PluginsConfig {
     /// Plugin names to explicitly disable.
     #[serde(default)]
     pub disabled: Vec<String>,
-}
-
-impl Default for PluginsConfig {
-    fn default() -> Self {
-        Self {
-            global_dir: String::new(),
-            project_dir: String::new(),
-            disabled: Vec::new(),
-        }
-    }
 }
 
 // -- TLS / ACME ----------------------------------------------------------
@@ -1213,24 +1130,9 @@ impl Default for BrowserToolConfig {
     }
 }
 
-impl Default for MessageToolConfig {
-    fn default() -> Self {
-        Self { enabled: false }
-    }
-}
-
 impl Default for CronToolConfig {
     fn default() -> Self {
         Self { enabled: true }
-    }
-}
-
-impl Default for TelegramConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            allowed_chat_ids: Vec::new(),
-        }
     }
 }
 

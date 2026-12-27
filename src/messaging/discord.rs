@@ -165,7 +165,7 @@ impl EventHandler for Handler {
             let is_reply_to_bot = msg
                 .referenced_message
                 .as_ref()
-                .map_or(false, |r| r.author.bot);
+                .is_some_and(|r| r.author.bot);
 
             if !is_mentioned && !is_reply_to_bot {
                 return;

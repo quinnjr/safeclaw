@@ -242,6 +242,72 @@ impl Tool for DeleteFileTool {
     }
 }
 
+// -- ApplyPatch ----------------------------------------------------------
+
+pub struct ApplyPatchTool;
+
+#[async_trait]
+impl Tool for ApplyPatchTool {
+    fn name(&self) -> &str {
+        "apply_patch"
+    }
+
+    fn description(&self) -> &str {
+        "Apply a unified diff patch to files in the sandbox."
+    }
+
+    fn parameters_schema(&self) -> serde_json::Value {
+        serde_json::json!({
+            "type": "object",
+            "required": ["patch"],
+            "properties": {
+                "patch": {
+                    "type": "string",
+                    "description": "Unified diff patch content"
+                }
+            }
+        })
+    }
+
+    async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
+        let patch = params
+            .get("patch")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+
+        if patch.is_empty() {
+            return Ok(ToolOutput::error("patch content is required"));
+        }
+
+        // Write patch to temp file and apply with `patch` command
+        let patch_path = ctx.sandbox.resolve(std::path::Path::new(".tmp_patch"))?;
+        std::fs::write(&patch_path, patch)?;
+
+        let output = tokio::process::Command::new("patch")
+            .arg("-p1")
+            .arg("-i")
+            .arg(&patch_path)
+            .current_dir(ctx.sandbox.root())
+            .output()
+            .await;
+
+        let _ = std::fs::remove_file(&patch_path);
+
+        match output {
+            Ok(out) => {
+                let text = String::from_utf8_lossy(&out.stdout);
+                let err = String::from_utf8_lossy(&out.stderr);
+                if out.status.success() {
+                    Ok(ToolOutput::ok(format!("{text}{err}")))
+                } else {
+                    Ok(ToolOutput::error(format!("patch failed: {text}{err}")))
+                }
+            }
+            Err(e) => Ok(ToolOutput::error(format!("failed to run patch: {e}"))),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,71 +530,5 @@ mod tests {
                 .unwrap()
                 .contains(&serde_json::json!("path"))
         );
-    }
-}
-
-// -- ApplyPatch ----------------------------------------------------------
-
-pub struct ApplyPatchTool;
-
-#[async_trait]
-impl Tool for ApplyPatchTool {
-    fn name(&self) -> &str {
-        "apply_patch"
-    }
-
-    fn description(&self) -> &str {
-        "Apply a unified diff patch to files in the sandbox."
-    }
-
-    fn parameters_schema(&self) -> serde_json::Value {
-        serde_json::json!({
-            "type": "object",
-            "required": ["patch"],
-            "properties": {
-                "patch": {
-                    "type": "string",
-                    "description": "Unified diff patch content"
-                }
-            }
-        })
-    }
-
-    async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let patch = params
-            .get("patch")
-            .and_then(|v| v.as_str())
-            .unwrap_or_default();
-
-        if patch.is_empty() {
-            return Ok(ToolOutput::error("patch content is required"));
-        }
-
-        // Write patch to temp file and apply with `patch` command
-        let patch_path = ctx.sandbox.resolve(std::path::Path::new(".tmp_patch"))?;
-        std::fs::write(&patch_path, patch)?;
-
-        let output = tokio::process::Command::new("patch")
-            .arg("-p1")
-            .arg("-i")
-            .arg(&patch_path)
-            .current_dir(ctx.sandbox.root())
-            .output()
-            .await;
-
-        let _ = std::fs::remove_file(&patch_path);
-
-        match output {
-            Ok(out) => {
-                let text = String::from_utf8_lossy(&out.stdout);
-                let err = String::from_utf8_lossy(&out.stderr);
-                if out.status.success() {
-                    Ok(ToolOutput::ok(format!("{text}{err}")))
-                } else {
-                    Ok(ToolOutput::error(format!("patch failed: {text}{err}")))
-                }
-            }
-            Err(e) => Ok(ToolOutput::error(format!("failed to run patch: {e}"))),
-        }
     }
 }

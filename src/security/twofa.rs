@@ -132,12 +132,12 @@ impl TwoFactorManager {
     /// Confirm a pending challenge.
     pub fn confirm(&self, challenge_id: &str) -> bool {
         let mut challenges = self.challenges.lock().unwrap();
-        if let Some(challenge) = challenges.get_mut(challenge_id) {
-            if !challenge.confirmed {
-                challenge.confirmed = true;
-                info!(challenge_id, tool = %challenge.tool, "2FA challenge confirmed");
-                return true;
-            }
+        if let Some(challenge) = challenges.get_mut(challenge_id)
+            && !challenge.confirmed
+        {
+            challenge.confirmed = true;
+            info!(challenge_id, tool = %challenge.tool, "2FA challenge confirmed");
+            return true;
         }
         warn!(challenge_id, "2FA challenge not found or already confirmed");
         false

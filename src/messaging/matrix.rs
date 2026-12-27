@@ -198,15 +198,15 @@ pub fn start_sync(
                 resp = http.get(&url).bearer_auth(&token).timeout(std::time::Duration::from_secs(60)).send() => {
                     match resp {
                         Ok(r) if r.status().is_success() => {
-                            if let Ok(body) = r.json::<serde_json::Value>().await {
-                                if let Some(next) = body.get("next_batch").and_then(|v| v.as_str()) {
-                                    let is_initial = since.is_none();
-                                    since = Some(next.to_string());
+                            if let Ok(body) = r.json::<serde_json::Value>().await
+                                && let Some(next) = body.get("next_batch").and_then(|v| v.as_str())
+                            {
+                                let is_initial = since.is_none();
+                                since = Some(next.to_string());
 
-                                    // Skip processing on the initial sync to avoid replaying old messages
-                                    if !is_initial {
-                                        process_sync_response(&body, &config, &agent).await;
-                                    }
+                                // Skip processing on the initial sync to avoid replaying old messages
+                                if !is_initial {
+                                    process_sync_response(&body, &config, &agent).await;
                                 }
                             }
                         }

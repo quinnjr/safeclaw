@@ -30,7 +30,6 @@ struct EmbedResponse {
 
 #[derive(Debug, Clone)]
 pub struct ScoredResult {
-    pub source_table: String,
     pub source_id: i64,
     pub score: f32,
 }
@@ -183,7 +182,6 @@ impl EmbeddingEngine {
                 let score = cosine_similarity(&query_vec, &emb);
                 if score.is_finite() {
                     Some(ScoredResult {
-                        source_table: source_table.to_string(),
                         source_id: *id,
                         score,
                     })
@@ -233,7 +231,9 @@ fn embedding_to_blob(embedding: &[f32]) -> Vec<u8> {
 }
 
 fn blob_to_embedding(blob: &[u8]) -> Vec<f32> {
-    blob.chunks_exact(4)
+    blob.as_chunks::<4>()
+        .0
+        .iter()
         .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
         .collect()
 }

@@ -22,17 +22,30 @@ use crate::installer::BinaryInstaller;
 use crate::messaging::MessagingManager;
 use crate::trash::TrashManager;
 
-pub async fn serve(
-    config: Config,
-    agent: Arc<Agent>,
-    db: Arc<Mutex<Connection>>,
-    db_read: Arc<Mutex<Connection>>,
-    shutdown: broadcast::Receiver<()>,
-    tls: Option<TlsConfig>,
-    messaging: Arc<MessagingManager>,
-    trash: Arc<TrashManager>,
-    installer: BinaryInstaller,
-) -> Result<()> {
+/// Services and settings the dashboard server runs with.
+pub struct DashboardDeps {
+    pub config: Config,
+    pub agent: Arc<Agent>,
+    pub db: Arc<Mutex<Connection>>,
+    pub db_read: Arc<Mutex<Connection>>,
+    pub tls: Option<TlsConfig>,
+    pub messaging: Arc<MessagingManager>,
+    pub trash: Arc<TrashManager>,
+    pub installer: BinaryInstaller,
+}
+
+pub async fn serve(deps: DashboardDeps, shutdown: broadcast::Receiver<()>) -> Result<()> {
+    let DashboardDeps {
+        config,
+        agent,
+        db,
+        db_read,
+        tls,
+        messaging,
+        trash,
+        installer,
+    } = deps;
+
     let app = routes::build(
         agent,
         config.clone(),

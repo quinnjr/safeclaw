@@ -114,10 +114,10 @@ impl MessagingManager {
     pub async fn send_all(&self, text: &str) {
         for backend in &self.backends {
             let platform = backend.platform_name();
-            if let Some(channel) = self.primary_channels.get(platform) {
-                if let Err(e) = backend.send_message(channel, text).await {
-                    error!(platform, err = %e, "failed to send to messaging backend");
-                }
+            if let Some(channel) = self.primary_channels.get(platform)
+                && let Err(e) = backend.send_message(channel, text).await
+            {
+                error!(platform, err = %e, "failed to send to messaging backend");
             }
         }
     }
@@ -126,10 +126,10 @@ impl MessagingManager {
     pub async fn typing_all(&self) {
         for backend in &self.backends {
             let platform = backend.platform_name();
-            if let Some(channel) = self.primary_channels.get(platform) {
-                if let Err(e) = backend.send_typing(channel).await {
-                    error!(platform, err = %e, "failed to send typing indicator");
-                }
+            if let Some(channel) = self.primary_channels.get(platform)
+                && let Err(e) = backend.send_typing(channel).await
+            {
+                error!(platform, err = %e, "failed to send typing indicator");
             }
         }
     }
@@ -138,10 +138,10 @@ impl MessagingManager {
     pub async fn send_rich_all(&self, content: &RichContent) {
         for backend in &self.backends {
             let platform = backend.platform_name();
-            if let Some(channel) = self.primary_channels.get(platform) {
-                if let Err(e) = backend.send_rich(channel, content).await {
-                    error!(platform, err = %e, "failed to send rich message");
-                }
+            if let Some(channel) = self.primary_channels.get(platform)
+                && let Err(e) = backend.send_rich(channel, content).await
+            {
+                error!(platform, err = %e, "failed to send rich message");
             }
         }
     }
@@ -193,20 +193,17 @@ mod tests {
     use std::sync::Mutex as StdMutex;
 
     // A mock backend that records calls.
+    type SentMessages = Arc<StdMutex<Vec<(String, String)>>>;
+    type TypedChannels = Arc<StdMutex<Vec<String>>>;
+
     struct MockBackend {
         name: &'static str,
-        sent: Arc<StdMutex<Vec<(String, String)>>>,
-        typed: Arc<StdMutex<Vec<String>>>,
+        sent: SentMessages,
+        typed: TypedChannels,
     }
 
     impl MockBackend {
-        fn new(
-            name: &'static str,
-        ) -> (
-            Arc<Self>,
-            Arc<StdMutex<Vec<(String, String)>>>,
-            Arc<StdMutex<Vec<String>>>,
-        ) {
+        fn new(name: &'static str) -> (Arc<Self>, SentMessages, TypedChannels) {
             let sent = Arc::new(StdMutex::new(Vec::new()));
             let typed = Arc::new(StdMutex::new(Vec::new()));
             let backend = Arc::new(Self {

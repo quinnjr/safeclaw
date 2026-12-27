@@ -58,10 +58,10 @@ impl Agent {
             }
 
             // Check if the last message is from the assistant (nothing to process)
-            if let Some(last) = messages.last() {
-                if last.0 == "assistant" {
-                    break;
-                }
+            if let Some(last) = messages.last()
+                && last.0 == "assistant"
+            {
+                break;
             }
 
             let prompt = build_session_prompt(&persona, &messages);
@@ -93,14 +93,14 @@ impl Agent {
             let mut results = Vec::new();
             for call in &parsed.tool_calls {
                 // Check if the persona restricts tool access
-                if let Some(ref allowed) = persona.allowed_tools() {
-                    if !allowed.contains(&call.tool.as_str()) {
-                        results.push(format!(
-                            "[{} skipped] not in persona's allowed tools",
-                            call.tool
-                        ));
-                        continue;
-                    }
+                if let Some(ref allowed) = persona.allowed_tools()
+                    && !allowed.contains(&call.tool.as_str())
+                {
+                    results.push(format!(
+                        "[{} skipped] not in persona's allowed tools",
+                        call.tool
+                    ));
+                    continue;
                 }
 
                 if self.auto_approve.contains(call.tool.as_str()) {

@@ -27,7 +27,7 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, broadcast};
 use tracing::{error, info, warn};
 
-use crate::agent::Agent;
+use crate::agent::{Agent, AgentDeps};
 use crate::config::Config;
 use crate::security::SandboxedFs;
 use crate::tools::ToolRegistry;
@@ -432,13 +432,15 @@ async fn main() {
     // Build the agent
     let agent = match Agent::new(
         config.clone(),
-        db.clone(),
-        db_read.clone(),
-        sandbox,
-        tool_registry,
-        messaging.clone(),
-        trash.clone(),
-        encryptor,
+        AgentDeps {
+            db: db.clone(),
+            db_read: db_read.clone(),
+            sandbox,
+            tools: tool_registry,
+            messaging: messaging.clone(),
+            trash: trash.clone(),
+            encryptor,
+        },
     )
     .await
     {
@@ -580,29 +582,19 @@ async fn main() {
 
     // Start the dashboard
     let dashboard_handle = {
-        let agent = agent.clone();
-        let config = config.clone();
-        let db = db.clone();
-        let db_read = db_read.clone();
+        let deps = dashboard::DashboardDeps {
+            config: config.clone(),
+            agent: agent.clone(),
+            db: db.clone(),
+            db_read: db_read.clone(),
+            tls: tls_config.clone(),
+            messaging: messaging.clone(),
+            trash: trash.clone(),
+            installer: installer.clone(),
+        };
         let shutdown_rx = shutdown_tx.subscribe();
-        let tls = tls_config.clone();
-        let messaging_clone = messaging.clone();
-        let trash_clone = trash.clone();
-        let installer = installer.clone();
         tokio::spawn(async move {
-            if let Err(e) = dashboard::serve(
-                config,
-                agent,
-                db,
-                db_read,
-                shutdown_rx,
-                tls,
-                messaging_clone,
-                trash_clone,
-                installer,
-            )
-            .await
-            {
+            if let Err(e) = dashboard::serve(deps, shutdown_rx).await {
                 error!("dashboard error: {e}");
                 // If the dashboard (ACME cert acquisition) fails, kill the
                 // entire process so the container restarts.

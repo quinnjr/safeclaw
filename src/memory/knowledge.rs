@@ -243,6 +243,32 @@ impl KnowledgeGraph {
     }
 }
 
+fn map_edge_node(row: &rusqlite::Row) -> rusqlite::Result<(KnowledgeEdge, KnowledgeNode)> {
+    let metadata_str: String = row.get(5)?;
+    let metadata = serde_json::from_str(&metadata_str)
+        .unwrap_or(serde_json::Value::Object(Default::default()));
+    Ok((
+        KnowledgeEdge {
+            id: row.get(0)?,
+            source_id: row.get(1)?,
+            target_id: row.get(2)?,
+            relation: row.get(3)?,
+            weight: row.get(4)?,
+            metadata,
+            created_at: row.get(6)?,
+        },
+        KnowledgeNode {
+            id: row.get(7)?,
+            label: row.get(8)?,
+            node_type: row.get(9)?,
+            content: row.get(10)?,
+            confidence: row.get(11)?,
+            created_at: row.get(12)?,
+            updated_at: row.get(13)?,
+        },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,30 +376,4 @@ mod tests {
         let (_, edge_count) = kg.stats().await.unwrap();
         assert_eq!(edge_count, 1);
     }
-}
-
-fn map_edge_node(row: &rusqlite::Row) -> rusqlite::Result<(KnowledgeEdge, KnowledgeNode)> {
-    let metadata_str: String = row.get(5)?;
-    let metadata = serde_json::from_str(&metadata_str)
-        .unwrap_or(serde_json::Value::Object(Default::default()));
-    Ok((
-        KnowledgeEdge {
-            id: row.get(0)?,
-            source_id: row.get(1)?,
-            target_id: row.get(2)?,
-            relation: row.get(3)?,
-            weight: row.get(4)?,
-            metadata,
-            created_at: row.get(6)?,
-        },
-        KnowledgeNode {
-            id: row.get(7)?,
-            label: row.get(8)?,
-            node_type: row.get(9)?,
-            content: row.get(10)?,
-            confidence: row.get(11)?,
-            created_at: row.get(12)?,
-            updated_at: row.get(13)?,
-        },
-    ))
 }

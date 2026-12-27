@@ -111,12 +111,12 @@ impl BinaryInstaller {
         // Check for concurrent install
         {
             let states = self.load_state();
-            if let Some(s) = states.get(name) {
-                if s.status == BinaryStatus::Installing {
-                    return Err(SafeAgentError::Config(format!(
-                        "{name} is already being installed"
-                    )));
-                }
+            if let Some(s) = states.get(name)
+                && s.status == BinaryStatus::Installing
+            {
+                return Err(SafeAgentError::Config(format!(
+                    "{name} is already being installed"
+                )));
             }
         }
 

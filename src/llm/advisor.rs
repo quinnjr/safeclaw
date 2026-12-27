@@ -124,10 +124,10 @@ pub fn recommend_models(use_case_filter: Option<&str>, limit: usize) -> Vec<Mode
         .map(|m| {
             let mut fit = ModelFit::analyze(m, &specs);
             let tag = ollama_pull_tag(&m.name);
-            if let Some(ref t) = tag {
-                if installed.contains(t) {
-                    fit.installed = true;
-                }
+            if let Some(ref t) = tag
+                && installed.contains(t)
+            {
+                fit.installed = true;
             }
             fit
         })
