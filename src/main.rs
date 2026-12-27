@@ -22,7 +22,9 @@ mod tunnel;
 mod users;
 
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::{Mutex, broadcast};
 use tracing::{error, info, warn};
@@ -32,8 +34,11 @@ use crate::config::Config;
 use crate::security::SandboxedFs;
 use crate::tools::ToolRegistry;
 
+/// How long the agent loop may take to stop after the dashboard failed.
+const FAILED_SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+
 #[tokio::main]
-async fn main() {
+async fn main() -> ExitCode {
     // Load .env file (if present) before anything reads env vars
     dotenvy::dotenv().ok();
 
@@ -42,12 +47,12 @@ async fn main() {
 
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_usage();
-        return;
+        return ExitCode::SUCCESS;
     }
 
     if args.iter().any(|a| a == "--default-config") {
         print!("{}", Config::default_config_contents());
-        return;
+        return ExitCode::SUCCESS;
     }
 
     // Initialize tracing
@@ -69,7 +74,7 @@ async fn main() {
         Ok(c) => c,
         Err(e) => {
             error!("failed to load config: {e}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
 
@@ -86,7 +91,7 @@ async fn main() {
         Ok(s) => s,
         Err(e) => {
             error!("failed to initialize sandbox: {e}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
     info!(root = %sandbox.root().display(), "sandbox initialized");
@@ -110,7 +115,7 @@ async fn main() {
         Ok(t) => Arc::new(t),
         Err(e) => {
             error!("failed to initialize trash system: {e}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
     info!(bin_dir = %trash.bin_dir().display(), "trash system initialized");
@@ -146,7 +151,7 @@ async fn main() {
         Ok(d) => d,
         Err(e) => {
             error!("failed to open database: {e}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
     let db = Arc::new(Mutex::new(db));
@@ -156,14 +161,14 @@ async fn main() {
         Ok(d) => Arc::new(Mutex::new(d)),
         Err(e) => {
             error!("failed to open read-only database: {e}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
 
     // Handle --check
     if args.iter().any(|a| a == "--check") {
         run_checks(&config, &sandbox).await;
-        return;
+        return ExitCode::SUCCESS;
     }
 
     // Shared reference for tools that need access to the agent (delegate, plan).
@@ -425,7 +430,7 @@ async fn main() {
         Ok(e) => e,
         Err(e) => {
             error!("failed to initialize PII encryption: {e}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
 
@@ -447,7 +452,7 @@ async fn main() {
         Ok(a) => Arc::new(a),
         Err(e) => {
             error!("failed to initialize agent: {e}");
-            return;
+            return ExitCode::FAILURE;
         }
     };
 
@@ -566,7 +571,7 @@ async fn main() {
         if tls.acme_enabled {
             if let Err(e) = acme::validate_acme_config(&tls) {
                 error!("ACME configuration invalid — aborting: {e}");
-                std::process::exit(1);
+                return ExitCode::FAILURE;
             }
             info!(
                 domains = ?tls.acme_domains,
@@ -581,8 +586,8 @@ async fn main() {
     };
 
     // Start the dashboard
-    let dashboard_handle = {
-        let deps = dashboard::DashboardDeps {
+    let mut dashboard_handle = tokio::spawn(dashboard::serve(
+        dashboard::DashboardDeps {
             config: config.clone(),
             agent: agent.clone(),
             db: db.clone(),
@@ -591,17 +596,9 @@ async fn main() {
             messaging: messaging.clone(),
             trash: trash.clone(),
             installer: installer.clone(),
-        };
-        let shutdown_rx = shutdown_tx.subscribe();
-        tokio::spawn(async move {
-            if let Err(e) = dashboard::serve(deps, shutdown_rx).await {
-                error!("dashboard error: {e}");
-                // If the dashboard (ACME cert acquisition) fails, kill the
-                // entire process so the container restarts.
-                std::process::exit(1);
-            }
-        })
-    };
+        },
+        shutdown_tx.subscribe(),
+    ));
 
     // Start the agent loop
     let agent_handle = {
@@ -614,17 +611,39 @@ async fn main() {
 
     info!("safeclaw is running — press Ctrl+C to stop");
 
-    // Wait for shutdown signal
-    tokio::signal::ctrl_c()
-        .await
-        .expect("failed to listen for ctrl+c");
-
-    info!("shutdown signal received, stopping...");
+    // Run until Ctrl+C. The dashboard only returns early when it fails (port
+    // taken, ACME certificate not issued); stop the whole process then, so the
+    // container restarts instead of running without it.
+    let dashboard_result = tokio::select! {
+        signal = tokio::signal::ctrl_c() => {
+            signal.expect("failed to listen for ctrl+c");
+            info!("shutdown signal received, stopping...");
+            None
+        }
+        result = &mut dashboard_handle => Some(result),
+    };
     let _ = shutdown_tx.send(());
 
-    // Wait for tasks to finish
-    let _ = tokio::join!(dashboard_handle, agent_handle);
-    info!("safeclaw stopped");
+    let Some(result) = dashboard_result else {
+        // Wait for tasks to finish
+        let _ = tokio::join!(dashboard_handle, agent_handle);
+        info!("safeclaw stopped");
+        return ExitCode::SUCCESS;
+    };
+
+    match result {
+        Ok(Ok(())) => error!("dashboard stopped unexpectedly"),
+        Ok(Err(e)) => error!("dashboard error: {e}"),
+        Err(e) => error!("dashboard task failed: {e}"),
+    }
+    // Don't let a long LLM call hold up the restart.
+    if tokio::time::timeout(FAILED_SHUTDOWN_GRACE, agent_handle)
+        .await
+        .is_err()
+    {
+        warn!("agent did not stop in time");
+    }
+    ExitCode::FAILURE
 }
 
 /// Start Discord gateway when the discord feature is enabled and configured.
