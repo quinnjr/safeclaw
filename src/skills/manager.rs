@@ -147,8 +147,16 @@ struct RunningSkill {
     manifest: SkillManifest,
     handle: SkillHandle,
     started_at: Instant,
-    restart_count: u32,
-    last_error: Option<String>,
+}
+
+/// Snapshot of the manager's state for [`SkillManager::list_async`].
+pub struct SkillListData {
+    skills_dir: PathBuf,
+    /// PID per running skill, `None` for embedded skills.
+    running_info: HashMap<String, Option<u32>>,
+    credentials: HashMap<String, HashMap<String, String>>,
+    manually_stopped: std::collections::HashSet<String>,
+    health_map: HashMap<String, SkillHealth>,
 }
 
 /// Manages skill lifecycle: discovery, start, stop, restart, credentials.
@@ -242,7 +250,7 @@ impl SkillManager {
     fn save_credentials(&self) -> Result<()> {
         let json = serde_json::to_string_pretty(&self.credentials)
             .map_err(|e| SafeAgentError::Config(format!("serialize credentials: {e}")))?;
-        std::fs::write(&self.credentials_path, json).map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&self.credentials_path, json).map_err(SafeAgentError::Io)?;
         Ok(())
     }
 
@@ -281,10 +289,10 @@ impl SkillManager {
     /// Called every tick from the agent loop.
     pub async fn reconcile(&mut self) -> Result<()> {
         // TTL cooldown: skip full scan if we ran recently
-        if let Some(last) = self.last_reconcile {
-            if last.elapsed() < RECONCILE_COOLDOWN {
-                return Ok(());
-            }
+        if let Some(last) = self.last_reconcile
+            && last.elapsed() < RECONCILE_COOLDOWN
+        {
+            return Ok(());
         }
 
         // Reap finished processes first
@@ -362,10 +370,10 @@ impl SkillManager {
         }
 
         // Hot-reload: detect file changes in running skills
-        if let Ok(reloaded) = self.hot_reload().await {
-            if reloaded > 0 {
-                info!(count = reloaded, "hot-reloaded skills");
-            }
+        if let Ok(reloaded) = self.hot_reload().await
+            && reloaded > 0
+        {
+            info!(count = reloaded, "hot-reloaded skills");
         }
 
         // Stop any running skills whose directories were deleted
@@ -539,16 +547,12 @@ impl SkillManager {
                     entrypoint = %manifest.entrypoint,
                     "skill started (with resource limits)"
                 );
-                let rcount = self.restart_counts.get(&skill_name).copied().unwrap_or(0);
-                let last_err = self.last_errors.get(&skill_name).cloned();
                 self.running.insert(
                     skill_name,
                     RunningSkill {
                         manifest,
                         handle: SkillHandle::Process(child),
                         started_at: Instant::now(),
-                        restart_count: rcount,
-                        last_error: last_err,
                     },
                 );
             }
@@ -713,10 +717,10 @@ impl SkillManager {
         let skill_name = manifest.name.clone();
         let task = tokio::task::spawn_blocking(move || {
             let engine = rhai_runtime::build_engine(ctx.clone());
-            if let Err(e) = rhai_runtime::run_script(&engine, &script_path) {
-                if !ctx.cancel.load(Ordering::Relaxed) {
-                    eprintln!("[rhai-skill:{skill_name}] {e}");
-                }
+            if let Err(e) = rhai_runtime::run_script(&engine, &script_path)
+                && !ctx.cancel.load(Ordering::Relaxed)
+            {
+                eprintln!("[rhai-skill:{skill_name}] {e}");
             }
         });
 
@@ -727,16 +731,12 @@ impl SkillManager {
         );
 
         let skill_name = manifest.name.clone();
-        let rcount = self.restart_counts.get(&skill_name).copied().unwrap_or(0);
-        let last_err = self.last_errors.get(&skill_name).cloned();
         self.running.insert(
             skill_name,
             RunningSkill {
                 manifest,
                 handle: SkillHandle::Embedded { task, cancel },
                 started_at: Instant::now(),
-                restart_count: rcount,
-                last_error: last_err,
             },
         );
     }
@@ -780,11 +780,11 @@ impl SkillManager {
         }
 
         // Tunnel URL
-        if let Some(ref tunnel) = self.tunnel_url {
-            if let Some(ref url) = *tunnel.borrow() {
-                env.insert("TUNNEL_URL".into(), url.clone());
-                env.insert("PUBLIC_URL".into(), url.clone());
-            }
+        if let Some(ref tunnel) = self.tunnel_url
+            && let Some(ref url) = *tunnel.borrow()
+        {
+            env.insert("TUNNEL_URL".into(), url.clone());
+            env.insert("PUBLIC_URL".into(), url.clone());
         }
 
         env
@@ -946,87 +946,8 @@ impl SkillManager {
             .map_err(|e| SafeAgentError::Config(format!("parse skill manifest: {e}")))
     }
 
-    /// List all skills (running and discovered).
-    pub fn list(&self) -> Vec<SkillStatus> {
-        let mut result = Vec::new();
-
-        let entries = match std::fs::read_dir(&self.skills_dir) {
-            Ok(e) => e,
-            Err(_) => return result,
-        };
-
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-
-            let manifest_path = path.join("skill.toml");
-            if !manifest_path.exists() {
-                continue;
-            }
-
-            if let Ok(manifest) = self.read_manifest(&manifest_path) {
-                let name = manifest.name.clone();
-                let running = self.running.contains_key(&name);
-                let pid = self.running.get(&name).and_then(|s| match &s.handle {
-                    SkillHandle::Process(child) => child.id(),
-                    SkillHandle::Embedded { .. } => None,
-                });
-
-                let stored = self.get_credentials(&name);
-                let credential_status: Vec<CredentialStatus> = manifest
-                    .credentials
-                    .iter()
-                    .map(|spec| {
-                        let configured = stored.contains_key(&spec.name);
-                        CredentialStatus {
-                            name: spec.name.clone(),
-                            label: if spec.label.is_empty() {
-                                spec.name.clone()
-                            } else {
-                                spec.label.clone()
-                            },
-                            description: spec.description.clone(),
-                            required: spec.required,
-                            configured,
-                        }
-                    })
-                    .collect();
-
-                let stopped = self.manually_stopped.contains(&name);
-                let has_venv = path.join(".venv").join("bin").join("python").exists();
-                let health = self.build_health(&name, pid);
-                result.push(SkillStatus {
-                    name,
-                    version: manifest.version,
-                    description: manifest.description,
-                    skill_type: manifest.skill_type,
-                    enabled: manifest.enabled,
-                    running,
-                    pid,
-                    manually_stopped: stopped,
-                    has_venv,
-                    credentials: credential_status,
-                    dependencies: manifest.dependencies,
-                    health,
-                });
-            }
-        }
-
-        result
-    }
-
     /// Data needed for async list. Clone this, drop the lock, then call list_async.
-    pub fn list_data(
-        &self,
-    ) -> (
-        PathBuf,
-        HashMap<String, Option<u32>>,
-        HashMap<String, HashMap<String, String>>,
-        std::collections::HashSet<String>,
-        HashMap<String, SkillHealth>,
-    ) {
+    pub fn list_data(&self) -> SkillListData {
         let running_info: HashMap<String, Option<u32>> = self
             .running
             .iter()
@@ -1042,24 +963,26 @@ impl SkillManager {
             .iter()
             .map(|(name, pid)| (name.clone(), self.build_health(name, *pid)))
             .collect();
-        (
-            self.skills_dir.clone(),
+        SkillListData {
+            skills_dir: self.skills_dir.clone(),
             running_info,
-            self.credentials.clone(),
-            self.manually_stopped.clone(),
+            credentials: self.credentials.clone(),
+            manually_stopped: self.manually_stopped.clone(),
             health_map,
-        )
+        }
     }
 
     /// List all skills using spawn_blocking for filesystem I/O. Call after
     /// cloning data via list_data() so the lock is not held across await.
-    pub async fn list_async(
-        skills_dir: PathBuf,
-        running_info: HashMap<String, Option<u32>>,
-        credentials: HashMap<String, HashMap<String, String>>,
-        manually_stopped: std::collections::HashSet<String>,
-        health_map: HashMap<String, SkillHealth>,
-    ) -> Vec<SkillStatus> {
+    pub async fn list_async(data: SkillListData) -> Vec<SkillStatus> {
+        let SkillListData {
+            skills_dir,
+            running_info,
+            credentials,
+            manually_stopped,
+            health_map,
+        } = data;
+
         let discovered = tokio::task::spawn_blocking(move || scan_dir_blocking(&skills_dir))
             .await
             .ok()
@@ -1124,12 +1047,11 @@ impl SkillManager {
                 continue;
             }
             let manifest_path = path.join("skill.toml");
-            if manifest_path.exists() {
-                if let Ok(manifest) = self.read_manifest(&manifest_path) {
-                    if manifest.name == name {
-                        return Some(path);
-                    }
-                }
+            if manifest_path.exists()
+                && let Ok(manifest) = self.read_manifest(&manifest_path)
+                && manifest.name == name
+            {
+                return Some(path);
             }
         }
         None
@@ -1142,8 +1064,7 @@ impl SkillManager {
             .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let manifest_raw =
-            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
+        let manifest_raw = std::fs::read_to_string(&manifest_path).map_err(SafeAgentError::Io)?;
         let manifest = self.read_manifest(&manifest_path)?;
 
         let log_path = dir.join("skill.log");
@@ -1237,7 +1158,7 @@ impl SkillManager {
             .find_skill_dir(name)
             .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
-        std::fs::write(dir.join("skill.toml"), new_toml).map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(dir.join("skill.toml"), new_toml).map_err(SafeAgentError::Io)?;
 
         info!(skill = %name, "manifest updated from dashboard");
         Ok(())
@@ -1250,8 +1171,7 @@ impl SkillManager {
             .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let contents =
-            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
+        let contents = std::fs::read_to_string(&manifest_path).map_err(SafeAgentError::Io)?;
 
         // Parse, update, serialize
         let mut doc: toml::Value = toml::from_str(&contents)
@@ -1264,7 +1184,7 @@ impl SkillManager {
         let new_contents = toml::to_string_pretty(&doc)
             .map_err(|e| SafeAgentError::Config(format!("serialize manifest: {e}")))?;
 
-        std::fs::write(&manifest_path, new_contents).map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&manifest_path, new_contents).map_err(SafeAgentError::Io)?;
 
         info!(skill = %name, enabled, "skill enabled state changed");
         Ok(enabled)
@@ -1277,8 +1197,7 @@ impl SkillManager {
             .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let contents =
-            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
+        let contents = std::fs::read_to_string(&manifest_path).map_err(SafeAgentError::Io)?;
 
         let mut doc: toml::Value = toml::from_str(&contents)
             .map_err(|e| SafeAgentError::Config(format!("parse manifest: {e}")))?;
@@ -1295,7 +1214,7 @@ impl SkillManager {
         let new_contents = toml::to_string_pretty(&doc)
             .map_err(|e| SafeAgentError::Config(format!("serialize manifest: {e}")))?;
 
-        std::fs::write(&manifest_path, new_contents).map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&manifest_path, new_contents).map_err(SafeAgentError::Io)?;
 
         info!(skill = %name, key, "env var updated from dashboard");
         Ok(())
@@ -1308,22 +1227,21 @@ impl SkillManager {
             .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let contents =
-            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
+        let contents = std::fs::read_to_string(&manifest_path).map_err(SafeAgentError::Io)?;
 
         let mut doc: toml::Value = toml::from_str(&contents)
             .map_err(|e| SafeAgentError::Config(format!("parse manifest: {e}")))?;
 
-        if let Some(table) = doc.as_table_mut() {
-            if let Some(env) = table.get_mut("env").and_then(|v| v.as_table_mut()) {
-                env.remove(key);
-            }
+        if let Some(table) = doc.as_table_mut()
+            && let Some(env) = table.get_mut("env").and_then(|v| v.as_table_mut())
+        {
+            env.remove(key);
         }
 
         let new_contents = toml::to_string_pretty(&doc)
             .map_err(|e| SafeAgentError::Config(format!("serialize manifest: {e}")))?;
 
-        std::fs::write(&manifest_path, new_contents).map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&manifest_path, new_contents).map_err(SafeAgentError::Io)?;
 
         info!(skill = %name, key, "env var deleted from dashboard");
         Ok(())
@@ -1401,14 +1319,14 @@ impl SkillManager {
         // If a name override was given, patch the manifest
         if name_override.is_some() {
             let manifest_path = dest.join("skill.toml");
-            if let Ok(contents) = std::fs::read_to_string(&manifest_path) {
-                if let Ok(mut doc) = contents.parse::<toml::Value>() {
-                    if let Some(table) = doc.as_table_mut() {
-                        table.insert("name".to_string(), toml::Value::String(dest_name.clone()));
-                    }
-                    if let Ok(new_toml) = toml::to_string_pretty(&doc) {
-                        let _ = std::fs::write(&manifest_path, new_toml);
-                    }
+            if let Ok(contents) = std::fs::read_to_string(&manifest_path)
+                && let Ok(mut doc) = contents.parse::<toml::Value>()
+            {
+                if let Some(table) = doc.as_table_mut() {
+                    table.insert("name".to_string(), toml::Value::String(dest_name.clone()));
+                }
+                if let Ok(new_toml) = toml::to_string_pretty(&doc) {
+                    let _ = std::fs::write(&manifest_path, new_toml);
                 }
             }
         }
@@ -1488,14 +1406,14 @@ impl SkillManager {
             Self::extract_zip(&bytes, dest)?;
         } else {
             // Try tar.gz first, fall back to zip
-            if Self::extract_tar_gz(&bytes, dest).is_err() {
-                if Self::extract_zip(&bytes, dest).is_err() {
-                    let _ = std::fs::remove_dir_all(dest);
-                    return Err(SafeAgentError::Config(
-                        "could not extract archive — unsupported format (expected .tar.gz or .zip)"
-                            .into(),
-                    ));
-                }
+            if Self::extract_tar_gz(&bytes, dest).is_err()
+                && Self::extract_zip(&bytes, dest).is_err()
+            {
+                let _ = std::fs::remove_dir_all(dest);
+                return Err(SafeAgentError::Config(
+                    "could not extract archive — unsupported format (expected .tar.gz or .zip)"
+                        .into(),
+                ));
             }
         }
 
@@ -1776,13 +1694,13 @@ impl SkillManager {
             let hash = compute_skill_hash(&path, &manifest.entrypoint);
             let prev = self.file_hashes.get(&manifest.name).copied();
 
-            if let Some(prev_hash) = prev {
-                if hash != prev_hash {
-                    info!(skill = %manifest.name, "files changed, hot-reloading");
-                    self.stop_skill(&manifest.name).await;
-                    self.start_skill(manifest.clone(), path).await;
-                    restarted += 1;
-                }
+            if let Some(prev_hash) = prev
+                && hash != prev_hash
+            {
+                info!(skill = %manifest.name, "files changed, hot-reloading");
+                self.stop_skill(&manifest.name).await;
+                self.start_skill(manifest.clone(), path).await;
+                restarted += 1;
             }
 
             self.file_hashes.insert(manifest.name.clone(), hash);
@@ -1931,10 +1849,10 @@ fn read_process_memory(pid: u32) -> u64 {
         let path = format!("/proc/{pid}/statm");
         if let Ok(contents) = std::fs::read_to_string(&path) {
             // statm fields: size resident shared text lib data dt (all in pages)
-            if let Some(resident_pages) = contents.split_whitespace().nth(1) {
-                if let Ok(pages) = resident_pages.parse::<u64>() {
-                    return pages * 4096; // page size is typically 4 KiB
-                }
+            if let Some(resident_pages) = contents.split_whitespace().nth(1)
+                && let Ok(pages) = resident_pages.parse::<u64>()
+            {
+                return pages * 4096; // page size is typically 4 KiB
             }
         }
     }

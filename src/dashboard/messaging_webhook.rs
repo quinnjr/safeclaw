@@ -55,18 +55,8 @@ pub async fn incoming(
             .get_by_whatsapp_id(&body.sender)
             .await
             .map(|u| crate::users::UserContext::from_user(&u, "whatsapp")),
-        "telegram" => {
-            // sender might be a chat_id string — try parsing as i64
-            body.sender
-                .parse::<i64>()
-                .ok()
-                .and_then(|_id| {
-                    // Use a blocking approach since we're already in an async context
-                    // but get_by_telegram_id is also async
-                    None::<crate::users::User> // Will be resolved below
-                })
-                .map(|u| crate::users::UserContext::from_user(&u, "telegram"))
-        }
+        // Looked up by numeric id below.
+        "telegram" => None,
         "imessage" => state
             .agent
             .user_manager
@@ -125,10 +115,10 @@ pub async fn incoming(
     {
         Ok(reply) => {
             // Also send the reply back through the platform's backend
-            if let Some(backend) = state.messaging.get(&body.platform) {
-                if let Err(e) = backend.send_message(&body.channel, &reply).await {
-                    error!(platform = %body.platform, err = %e, "failed to relay reply");
-                }
+            if let Some(backend) = state.messaging.get(&body.platform)
+                && let Err(e) = backend.send_message(&body.channel, &reply).await
+            {
+                error!(platform = %body.platform, err = %e, "failed to relay reply");
             }
 
             (
@@ -163,16 +153,16 @@ pub async fn incoming(
 fn strip_mention(text: &str) -> String {
     let text = text.trim();
     // Discord-style <@123456789> mention
-    if text.starts_with("<@") {
-        if let Some(end) = text.find('>') {
-            return text[end + 1..].trim_start().to_string();
-        }
+    if text.starts_with("<@")
+        && let Some(end) = text.find('>')
+    {
+        return text[end + 1..].trim_start().to_string();
     }
     // @username mention — strip first word
-    if text.starts_with('@') {
-        if let Some(idx) = text.find(char::is_whitespace) {
-            return text[idx..].trim_start().to_string();
-        }
+    if text.starts_with('@')
+        && let Some(idx) = text.find(char::is_whitespace)
+    {
+        return text[idx..].trim_start().to_string();
     }
     text.to_string()
 }
@@ -492,10 +482,10 @@ pub async fn twilio_incoming(
     {
         Ok(reply) => {
             // Send reply back via Twilio backend
-            if let Some(backend) = state.messaging.get("twilio") {
-                if let Err(e) = backend.send_message(&form.from, &reply).await {
-                    error!(err = %e, "failed to relay Twilio reply");
-                }
+            if let Some(backend) = state.messaging.get("twilio")
+                && let Err(e) = backend.send_message(&form.from, &reply).await
+            {
+                error!(err = %e, "failed to relay Twilio reply");
             }
 
             // Return TwiML empty response (Twilio expects XML)

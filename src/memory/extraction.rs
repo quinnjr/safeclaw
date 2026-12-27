@@ -183,15 +183,15 @@ pub async fn extract_from_conversation(
     for rel in &extraction.relations {
         let source_id = entity_ids.get(&rel.source);
         let target_id = entity_ids.get(&rel.target);
-        if let (Some(&src), Some(&tgt)) = (source_id, target_id) {
-            if let Err(e) = kg.add_edge(src, tgt, &rel.relation, 1.0).await {
-                warn!(
-                    source = %rel.source,
-                    target = %rel.target,
-                    err = %e,
-                    "failed to add KG edge"
-                );
-            }
+        if let (Some(&src), Some(&tgt)) = (source_id, target_id)
+            && let Err(e) = kg.add_edge(src, tgt, &rel.relation, 1.0).await
+        {
+            warn!(
+                source = %rel.source,
+                target = %rel.target,
+                err = %e,
+                "failed to add KG edge"
+            );
         }
     }
 
@@ -244,15 +244,11 @@ fn parse_extraction_response(response: &str) -> Option<ExtractionResult> {
         } else {
             after_fence
         }
-    } else if let Some(start) = response.find('{') {
-        // Find the last closing brace
-        if let Some(end) = response.rfind('}') {
-            &response[start..=end]
-        } else {
-            return None;
-        }
     } else {
-        return None;
+        let start = response.find('{')?;
+        // Find the last closing brace
+        let end = response.rfind('}')?;
+        &response[start..=end]
     };
 
     serde_json::from_str::<ExtractionResult>(json_str.trim()).ok()

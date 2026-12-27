@@ -566,7 +566,7 @@ mod tests {
                 "Step 2",
                 "Depends on step 1",
                 None,
-                &[t1.clone()],
+                std::slice::from_ref(&t1),
                 1,
             )
             .await
@@ -591,7 +591,7 @@ mod tests {
             .await
             .unwrap();
         let _t2 = mgr
-            .add_task(&goal_id, "Second", "", None, &[t1.clone()], 1)
+            .add_task(&goal_id, "Second", "", None, std::slice::from_ref(&t1), 1)
             .await
             .unwrap();
 

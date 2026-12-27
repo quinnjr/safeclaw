@@ -105,9 +105,7 @@ fn find_tool_call_start(s: &str) -> Option<usize> {
     let mut search_from = 0;
     while search_from < s.len() {
         let haystack = &s[search_from..];
-        let Some(backtick_pos) = haystack.find("```") else {
-            return None;
-        };
+        let backtick_pos = haystack.find("```")?;
         let abs_pos = search_from + backtick_pos;
 
         // Make sure backticks are at start of line (or start of string)
@@ -134,9 +132,7 @@ fn find_closing_fence(body: &str) -> Option<usize> {
     let mut search_from = 0;
     while search_from < body.len() {
         let haystack = &body[search_from..];
-        let Some(pos) = haystack.find("```") else {
-            return None;
-        };
+        let pos = haystack.find("```")?;
         let abs_pos = search_from + pos;
 
         // Check it's at start of line

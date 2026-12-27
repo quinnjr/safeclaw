@@ -154,12 +154,12 @@ impl TrashManager {
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
                 continue;
             }
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                if let Ok(entry) = serde_json::from_str::<TrashEntry>(&content) {
-                    // Only include entries whose files still exist in trash
-                    if self.files_dir.join(&entry.id).exists() {
-                        entries.push(entry);
-                    }
+            if let Ok(content) = std::fs::read_to_string(&path)
+                && let Ok(entry) = serde_json::from_str::<TrashEntry>(&content)
+            {
+                // Only include entries whose files still exist in trash
+                if self.files_dir.join(&entry.id).exists() {
+                    entries.push(entry);
                 }
             }
         }

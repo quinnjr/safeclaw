@@ -120,7 +120,7 @@ fn parse_ddg_html(html: &str, limit: usize) -> Vec<(String, String, String)> {
                 url.split("uddg=")
                     .nth(1)
                     .and_then(|s| s.split('&').next())
-                    .map(|s| urldecoding(s))
+                    .map(urldecoding)
                     .unwrap_or(url)
             } else {
                 url

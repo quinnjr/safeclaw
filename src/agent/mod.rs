@@ -68,17 +68,29 @@ pub struct Agent {
 
 const MAX_BUFFERED_EVENTS: usize = 50;
 
+/// Services the agent is built on. `main` creates them, the agent keeps them.
+pub struct AgentDeps {
+    pub db: Arc<Mutex<Connection>>,
+    pub db_read: Arc<Mutex<Connection>>,
+    pub sandbox: SandboxedFs,
+    pub tools: ToolRegistry,
+    pub messaging: Arc<MessagingManager>,
+    pub trash: Arc<TrashManager>,
+    pub encryptor: Arc<FieldEncryptor>,
+}
+
 impl Agent {
-    pub async fn new(
-        config: Config,
-        db: Arc<Mutex<Connection>>,
-        db_read: Arc<Mutex<Connection>>,
-        sandbox: SandboxedFs,
-        tools: ToolRegistry,
-        messaging: Arc<MessagingManager>,
-        trash: Arc<TrashManager>,
-        encryptor: Arc<FieldEncryptor>,
-    ) -> Result<Self> {
+    pub async fn new(config: Config, deps: AgentDeps) -> Result<Self> {
+        let AgentDeps {
+            db,
+            db_read,
+            sandbox,
+            tools,
+            messaging,
+            trash,
+            encryptor,
+        } = deps;
+
         // Initialize memory (with optional embedding engine)
         let mut memory =
             MemoryManager::new(db.clone(), db_read.clone(), config.conversation_window);
@@ -262,14 +274,14 @@ impl Agent {
             }
 
             // Run a tick if not paused
-            if !self.is_paused() {
-                if let Err(e) = self.tick().await {
-                    error!("tick error: {e}");
-                    self.memory
-                        .log_activity("tick", "tick failed", Some(&e.to_string()), "error")
-                        .await
-                        .ok();
-                }
+            if !self.is_paused()
+                && let Err(e) = self.tick().await
+            {
+                error!("tick error: {e}");
+                self.memory
+                    .log_activity("tick", "tick failed", Some(&e.to_string()), "error")
+                    .await
+                    .ok();
             }
 
             // Reconcile skills every tick
@@ -497,12 +509,10 @@ impl Agent {
                             // Audit trail
                             self.audit
                                 .log_tool_call(
-                                    &call.tool,
-                                    &call.params,
+                                    call,
                                     &preview,
                                     output.success,
                                     "agent",
-                                    &call.reasoning,
                                     user_message,
                                 )
                                 .await;
@@ -531,15 +541,7 @@ impl Agent {
                             let err_str = e.to_string();
                             let preview = truncate_preview(&err_str, 200);
                             self.audit
-                                .log_tool_call(
-                                    &call.tool,
-                                    &call.params,
-                                    &preview,
-                                    false,
-                                    "agent",
-                                    &call.reasoning,
-                                    user_message,
-                                )
+                                .log_tool_call(call, &preview, false, "agent", user_message)
                                 .await;
 
                             tool_results
@@ -746,30 +748,30 @@ impl Agent {
         let mut ctx = String::new();
 
         // Inject user profile if available
-        if let Ok(profile) = self.memory.user_model.as_context_string(None).await {
-            if !profile.is_empty() {
-                ctx.push_str(&profile);
-                ctx.push('\n');
-            }
+        if let Ok(profile) = self.memory.user_model.as_context_string(None).await
+            && !profile.is_empty()
+        {
+            ctx.push_str(&profile);
+            ctx.push('\n');
         }
 
         // Inject relevant archival memories (semantic search if embeddings available)
-        if let Ok(memories) = self.memory.semantic_search_archival(user_message, 3).await {
-            if !memories.is_empty() {
-                ctx.push_str("== RELEVANT MEMORIES ==\n");
-                for mem in &memories {
-                    ctx.push_str(&format!("- {}\n", mem.content));
-                }
-                ctx.push('\n');
+        if let Ok(memories) = self.memory.semantic_search_archival(user_message, 3).await
+            && !memories.is_empty()
+        {
+            ctx.push_str("== RELEVANT MEMORIES ==\n");
+            for mem in &memories {
+                ctx.push_str(&format!("- {}\n", mem.content));
             }
+            ctx.push('\n');
         }
 
         // Recent conversation history
-        if let Ok(messages) = self.memory.conversation.recent().await {
-            if !messages.is_empty() {
-                for msg in &messages {
-                    ctx.push_str(&format!("{}: {}\n", capitalize(&msg.role), msg.content));
-                }
+        if let Ok(messages) = self.memory.conversation.recent().await
+            && !messages.is_empty()
+        {
+            for msg in &messages {
+                ctx.push_str(&format!("{}: {}\n", capitalize(&msg.role), msg.content));
             }
         }
 

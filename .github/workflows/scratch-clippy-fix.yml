@@ -5,13 +5,23 @@ on:
 permissions:
   contents: read
 jobs:
-  fix:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - run: cargo clippy --fix --all-targets --allow-dirty || true
-      - run: cargo fmt --all
-      - run: git --no-pager diff --no-color -- src
+      - run: cargo clippy --all-targets
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --release
+  features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check --features daimon,browser,discord,local

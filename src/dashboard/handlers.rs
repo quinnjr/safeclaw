@@ -635,18 +635,11 @@ pub async fn list_tools(State(state): State<DashState>) -> Json<serde_json::Valu
 pub async fn list_skills(
     State(state): State<DashState>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let (skills_dir, running_info, credentials, manually_stopped, health_map) = {
+    let data = {
         let sm = state.agent.skill_manager.lock().await;
         sm.list_data()
     };
-    let skills = SkillManager::list_async(
-        skills_dir,
-        running_info,
-        credentials,
-        manually_stopped,
-        health_map,
-    )
-    .await;
+    let skills = SkillManager::list_async(data).await;
     Ok(Json(serde_json::to_value(skills).unwrap()))
 }
 
@@ -2327,14 +2320,14 @@ pub async fn onboarding_complete(
     Json(body): Json<OnboardingCompleteBody>,
 ) -> Json<ActionResponse> {
     // Optionally persist agent_name / core_personality to config file.
-    if body.agent_name.is_some() || body.core_personality.is_some() {
-        if let Err(e) = write_partial_config(
+    if (body.agent_name.is_some() || body.core_personality.is_some())
+        && let Err(e) = write_partial_config(
             body.agent_name.as_deref(),
             body.core_personality.as_deref(),
             None,
-        ) {
-            error!("failed to save config during onboarding complete: {e}");
-        }
+        )
+    {
+        error!("failed to save config during onboarding complete: {e}");
     }
 
     let db = state.db.lock().await;
@@ -2548,19 +2541,18 @@ pub async fn set_timezone(
             });
         }
     }
-    if let Some(ref locale) = body.locale {
-        if let Err(e) = state
+    if let Some(ref locale) = body.locale
+        && let Err(e) = state
             .agent
             .user_manager
             .set_locale(&body.user_id, locale)
             .await
-        {
-            return Json(ActionResponse {
-                ok: false,
-                message: Some(format!("Failed: {e}")),
-                count: None,
-            });
-        }
+    {
+        return Json(ActionResponse {
+            ok: false,
+            message: Some(format!("Failed: {e}")),
+            count: None,
+        });
     }
     Json(ActionResponse {
         ok: true,

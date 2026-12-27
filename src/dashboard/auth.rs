@@ -389,10 +389,10 @@ fn sso_client_credentials(
     if let (Ok(id), Ok(secret)) = (
         std::env::var(provider.client_id_env),
         std::env::var(provider.client_secret_env),
-    ) {
-        if !id.is_empty() && !secret.is_empty() {
-            return Some((id, secret));
-        }
+    ) && !id.is_empty()
+        && !secret.is_empty()
+    {
+        return Some((id, secret));
     }
 
     // Fall back to skill credential store
@@ -408,10 +408,10 @@ fn sso_client_credentials(
 }
 
 fn sso_callback_url(provider_id: &str) -> String {
-    if let Ok(tunnel) = std::env::var("TUNNEL_URL") {
-        if !tunnel.is_empty() {
-            return format!("{tunnel}/api/auth/sso/{provider_id}/callback");
-        }
+    if let Ok(tunnel) = std::env::var("TUNNEL_URL")
+        && !tunnel.is_empty()
+    {
+        return format!("{tunnel}/api/auth/sso/{provider_id}/callback");
     }
     let bind = std::env::var("DASHBOARD_BIND").unwrap_or_else(|_| "http://localhost:3031".into());
     format!("{bind}/api/auth/sso/{provider_id}/callback")
@@ -694,10 +694,10 @@ async fn fetch_sso_email(provider: &oauth::OAuthProvider, access_token: &str) ->
 
     // GitHub special: /user endpoint may not have email, use /user/emails
     if provider.id == "github" {
-        if let Some(email) = root.get("email").and_then(|v| v.as_str()) {
-            if !email.is_empty() {
-                return Some(email.to_string());
-            }
+        if let Some(email) = root.get("email").and_then(|v| v.as_str())
+            && !email.is_empty()
+        {
+            return Some(email.to_string());
         }
         // Fallback: fetch from /user/emails
         let emails_resp = client
@@ -710,10 +710,10 @@ async fn fetch_sso_email(provider: &oauth::OAuthProvider, access_token: &str) ->
         if emails_resp.status().is_success() {
             let emails: Vec<serde_json::Value> = emails_resp.json().await.ok()?;
             for e in &emails {
-                if e.get("primary").and_then(|v| v.as_bool()).unwrap_or(false) {
-                    if let Some(addr) = e.get("email").and_then(|v| v.as_str()) {
-                        return Some(addr.to_string());
-                    }
+                if e.get("primary").and_then(|v| v.as_bool()).unwrap_or(false)
+                    && let Some(addr) = e.get("email").and_then(|v| v.as_str())
+                {
+                    return Some(addr.to_string());
                 }
             }
             // Just use first email

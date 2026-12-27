@@ -222,10 +222,10 @@ pub fn validate_url(url: &str) -> std::result::Result<Url, String> {
             if ipv6.is_loopback() {
                 return Err(format!("blocked internal/private host: {host}"));
             }
-            if let Some(mapped) = ipv6.to_ipv4_mapped() {
-                if is_private_ipv4(mapped) {
-                    return Err(format!("blocked internal/private host: {host}"));
-                }
+            if let Some(mapped) = ipv6.to_ipv4_mapped()
+                && is_private_ipv4(mapped)
+            {
+                return Err(format!("blocked internal/private host: {host}"));
             }
         }
     } else {
@@ -429,9 +429,9 @@ pub unsafe fn apply_process_limits(limits: &ProcessLimits) -> std::io::Result<()
     use rlimit::Resource;
 
     let set = |resource: Resource, limit: u64| -> std::io::Result<()> {
-        resource.set(limit, limit).map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::Other, format!("setrlimit failed: {e}"))
-        })
+        resource
+            .set(limit, limit)
+            .map_err(|e| std::io::Error::other(format!("setrlimit failed: {e}")))
     };
 
     set(Resource::AS, limits.max_memory_bytes)?;
@@ -560,15 +560,15 @@ pub fn apply_landlock(data_dir: &Path, config_dir: &Path) -> std::result::Result
     }
 
     // Home directory for config files (read-only outside data/config)
-    if let Some(home) = dirs::home_dir() {
-        if home.exists() {
-            status = status
-                .add_rule(PathBeneath::new(
-                    PathFd::new(&home).map_err(|e| format!("landlock pathfd home: {e}"))?,
-                    read_only,
-                ))
-                .map_err(|e| format!("landlock rule home: {e}"))?;
-        }
+    if let Some(home) = dirs::home_dir()
+        && home.exists()
+    {
+        status = status
+            .add_rule(PathBeneath::new(
+                PathFd::new(&home).map_err(|e| format!("landlock pathfd home: {e}"))?,
+                read_only,
+            ))
+            .map_err(|e| format!("landlock rule home: {e}"))?;
     }
 
     let result = status

@@ -254,10 +254,10 @@ fn provider_client_credentials(
     if let (Ok(id), Ok(secret)) = (
         std::env::var(provider.client_id_env),
         std::env::var(provider.client_secret_env),
-    ) {
-        if !id.is_empty() && !secret.is_empty() {
-            return Some((id, secret));
-        }
+    ) && !id.is_empty()
+        && !secret.is_empty()
+    {
+        return Some((id, secret));
     }
 
     // Fall back to skill credential store (use provider id as skill name)
@@ -282,10 +282,10 @@ fn provider_client_credentials(
 }
 
 fn callback_url(provider_id: &str) -> String {
-    if let Ok(tunnel) = std::env::var("TUNNEL_URL") {
-        if !tunnel.is_empty() {
-            return format!("{tunnel}/oauth/{provider_id}/callback");
-        }
+    if let Ok(tunnel) = std::env::var("TUNNEL_URL")
+        && !tunnel.is_empty()
+    {
+        return format!("{tunnel}/oauth/{provider_id}/callback");
     }
     let bind = std::env::var("DASHBOARD_BIND").unwrap_or_else(|_| "http://localhost:3031".into());
     format!("{bind}/oauth/{provider_id}/callback")
@@ -751,7 +751,7 @@ pub async fn oauth_refresh(
             )
         })?
         .filter_map(|r| r.ok())
-        .filter(|(acct, _)| query.account.as_ref().map_or(true, |a| a == acct))
+        .filter(|(acct, _)| query.account.as_ref().is_none_or(|a| a == acct))
         .collect()
     };
 
@@ -941,8 +941,7 @@ fn write_provider_credentials(
         "scopes": scopes,
     });
 
-    let json_str = serde_json::to_string_pretty(&universal_json)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let json_str = serde_json::to_string_pretty(&universal_json).map_err(std::io::Error::other)?;
     std::fs::write(provider_dir.join(&filename), &json_str)?;
 
     // --- 2. Google backward-compat: write `authorized_user` format ---
@@ -956,8 +955,8 @@ fn write_provider_credentials(
             "token_uri": "https://oauth2.googleapis.com/token",
             "account": account_id,
         });
-        let compat_str = serde_json::to_string_pretty(&compat_json)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        let compat_str =
+            serde_json::to_string_pretty(&compat_json).map_err(std::io::Error::other)?;
 
         let skills_dir = data_dir.join("skills");
 
@@ -1110,28 +1109,28 @@ fn regenerate_oauth_manifest(data_dir: &std::path::Path) -> std::io::Result<()> 
                     if fp.extension().and_then(|e| e.to_str()) != Some("json") {
                         continue;
                     }
-                    if let Ok(content) = std::fs::read_to_string(&fp) {
-                        if let Ok(token) = serde_json::from_str::<serde_json::Value>(&content) {
-                            let account = token
-                                .get("account")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("unknown")
-                                .to_string();
-                            let scopes = token
-                                .get("scopes")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("")
-                                .to_string();
-                            let capabilities = scopes_to_capabilities(&provider_id, &scopes);
+                    if let Ok(content) = std::fs::read_to_string(&fp)
+                        && let Ok(token) = serde_json::from_str::<serde_json::Value>(&content)
+                    {
+                        let account = token
+                            .get("account")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("unknown")
+                            .to_string();
+                        let scopes = token
+                            .get("scopes")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let capabilities = scopes_to_capabilities(&provider_id, &scopes);
 
-                            accounts.push(serde_json::json!({
-                                "provider": provider_id,
-                                "account": account,
-                                "scopes": scopes,
-                                "capabilities": capabilities,
-                                "token_file": fp.to_string_lossy(),
-                            }));
-                        }
+                        accounts.push(serde_json::json!({
+                            "provider": provider_id,
+                            "account": account,
+                            "scopes": scopes,
+                            "capabilities": capabilities,
+                            "token_file": fp.to_string_lossy(),
+                        }));
                     }
                 }
             }
@@ -1143,8 +1142,7 @@ fn regenerate_oauth_manifest(data_dir: &std::path::Path) -> std::io::Result<()> 
         "accounts": accounts,
     });
 
-    let manifest_str = serde_json::to_string_pretty(&manifest)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let manifest_str = serde_json::to_string_pretty(&manifest).map_err(std::io::Error::other)?;
     std::fs::write(oauth_dir.join("manifest.json"), manifest_str)?;
 
     info!(count = accounts.len(), "regenerated OAuth manifest");

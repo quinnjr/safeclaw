@@ -278,43 +278,41 @@ async fn handle_message(bot: Bot, msg: Message, state: TelegramState) -> Respons
     };
 
     // --- Photo messages ---
-    if let Some(photos) = msg.photo() {
-        if let Some(photo) = photos.last() {
-            let caption = msg.caption().unwrap_or("Describe this image.").to_string();
-            info!(chat_id, file_id = %photo.file.id, "telegram photo received");
-            let _ = bot.send_chat_action(msg.chat.id, ChatAction::Typing).await;
+    if let Some(photos) = msg.photo()
+        && let Some(photo) = photos.last()
+    {
+        let caption = msg.caption().unwrap_or("Describe this image.").to_string();
+        info!(chat_id, file_id = %photo.file.id, "telegram photo received");
+        let _ = bot.send_chat_action(msg.chat.id, ChatAction::Typing).await;
 
-            let agent = state.agent.clone();
-            let chat = msg.chat.id;
-            let file_id = photo.file.id.clone();
+        let agent = state.agent.clone();
+        let chat = msg.chat.id;
+        let file_id = photo.file.id.clone();
 
-            tokio::spawn(async move {
-                let user_text = match download_telegram_file(&bot, &file_id).await {
-                    Ok((bytes, _ext)) => {
-                        let b64 = base64::Engine::encode(
-                            &base64::engine::general_purpose::STANDARD,
-                            &bytes,
-                        );
-                        format!(
-                            "[User sent a photo. Analyze it using the 'image' tool with \
+        tokio::spawn(async move {
+            let user_text = match download_telegram_file(&bot, &file_id).await {
+                Ok((bytes, _ext)) => {
+                    let b64 =
+                        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+                    format!(
+                        "[User sent a photo. Analyze it using the 'image' tool with \
                              the base64 data, or respond based on the caption.]\n\
                              Caption: {caption}\n\
                              <attached_image mime=\"image/jpeg\" base64_length=\"{}\" />",
-                            b64.len()
-                        )
-                    }
-                    Err(e) => {
-                        warn!(err = %e, "failed to download telegram photo");
-                        format!(
-                            "[User tried to send a photo but download failed: {e}]\nCaption: {caption}"
-                        )
-                    }
-                };
+                        b64.len()
+                    )
+                }
+                Err(e) => {
+                    warn!(err = %e, "failed to download telegram photo");
+                    format!(
+                        "[User tried to send a photo but download failed: {e}]\nCaption: {caption}"
+                    )
+                }
+            };
 
-                send_agent_reply(&bot, chat, &agent, &user_text, user_ctx.as_ref()).await;
-            });
-            return Ok(());
-        }
+            send_agent_reply(&bot, chat, &agent, &user_text, user_ctx.as_ref()).await;
+        });
+        return Ok(());
     }
 
     // --- Voice messages ---
@@ -399,10 +397,10 @@ async fn handle_message(bot: Bot, msg: Message, state: TelegramState) -> Respons
 
                 let is_mentioned = bot_username
                     .as_ref()
-                    .map_or(false, |name| text.contains(&format!("@{name}")));
-                let is_reply_to_bot = msg.reply_to_message().map_or(false, |reply| {
-                    reply.from.as_ref().map_or(false, |u| u.is_bot)
-                });
+                    .is_some_and(|name| text.contains(&format!("@{name}")));
+                let is_reply_to_bot = msg
+                    .reply_to_message()
+                    .is_some_and(|reply| reply.from.as_ref().is_some_and(|u| u.is_bot));
 
                 if !is_mentioned && !is_reply_to_bot {
                     return Ok(());
@@ -504,10 +502,10 @@ async fn download_telegram_file(
 /// clean input (e.g. "@mybot what time is it" → "what time is it").
 fn strip_mention_text(text: &str) -> String {
     let text = text.trim();
-    if text.starts_with('@') {
-        if let Some(idx) = text.find(char::is_whitespace) {
-            return text[idx..].trim_start().to_string();
-        }
+    if text.starts_with('@')
+        && let Some(idx) = text.find(char::is_whitespace)
+    {
+        return text[idx..].trim_start().to_string();
     }
     text.to_string()
 }

@@ -27,10 +27,10 @@ impl Agent {
         }
 
         // Process pending sessions (multi-agent)
-        if self.config.sessions.enabled {
-            if let Err(e) = self.process_pending_sessions().await {
-                error!(err = %e, "session processing failed");
-            }
+        if self.config.sessions.enabled
+            && let Err(e) = self.process_pending_sessions().await
+        {
+            error!(err = %e, "session processing failed");
         }
 
         // Memory consolidation: periodically summarize old memories

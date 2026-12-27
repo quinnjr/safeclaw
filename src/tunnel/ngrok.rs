@@ -97,16 +97,15 @@ pub async fn start(
         loop {
             match client.get(&api_url).send().await {
                 Ok(resp) => {
-                    if let Ok(body) = resp.json::<NgrokTunnelsResponse>().await {
-                        if let Some(t) = body
+                    if let Ok(body) = resp.json::<NgrokTunnelsResponse>().await
+                        && let Some(t) = body
                             .tunnels
                             .into_iter()
                             .find(|t| t.public_url.starts_with("https://"))
-                        {
-                            let url = t.public_url;
-                            if url_tx.send(Some(url.clone())).is_ok() {
-                                info!(public_url = %url, "ngrok tunnel ready");
-                            }
+                    {
+                        let url = t.public_url;
+                        if url_tx.send(Some(url.clone())).is_ok() {
+                            info!(public_url = %url, "ngrok tunnel ready");
                         }
                     }
                     attempts = 0;
