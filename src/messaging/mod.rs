@@ -54,7 +54,8 @@ pub trait MessagingBackend: Send + Sync {
 
     /// Send rich content. Falls back to text on backends that don't override.
     async fn send_rich(&self, channel: &str, content: &RichContent) -> Result<()> {
-        self.send_message(channel, &content.to_text_fallback()).await
+        self.send_message(channel, &content.to_text_fallback())
+            .await
     }
 }
 
@@ -199,20 +200,37 @@ mod tests {
     }
 
     impl MockBackend {
-        fn new(name: &'static str) -> (Arc<Self>, Arc<StdMutex<Vec<(String, String)>>>, Arc<StdMutex<Vec<String>>>) {
+        fn new(
+            name: &'static str,
+        ) -> (
+            Arc<Self>,
+            Arc<StdMutex<Vec<(String, String)>>>,
+            Arc<StdMutex<Vec<String>>>,
+        ) {
             let sent = Arc::new(StdMutex::new(Vec::new()));
             let typed = Arc::new(StdMutex::new(Vec::new()));
-            let backend = Arc::new(Self { name, sent: sent.clone(), typed: typed.clone() });
+            let backend = Arc::new(Self {
+                name,
+                sent: sent.clone(),
+                typed: typed.clone(),
+            });
             (backend, sent, typed)
         }
     }
 
     #[async_trait]
     impl MessagingBackend for MockBackend {
-        fn platform_name(&self) -> &str { self.name }
-        fn max_message_length(&self) -> usize { 4096 }
+        fn platform_name(&self) -> &str {
+            self.name
+        }
+        fn max_message_length(&self) -> usize {
+            4096
+        }
         async fn send_message(&self, channel: &str, text: &str) -> Result<()> {
-            self.sent.lock().unwrap().push((channel.to_string(), text.to_string()));
+            self.sent
+                .lock()
+                .unwrap()
+                .push((channel.to_string(), text.to_string()));
             Ok(())
         }
         async fn send_typing(&self, channel: &str) -> Result<()> {
@@ -261,9 +279,15 @@ mod tests {
         mgr.register(b2, "ch2".into());
         mgr.send_all("hello").await;
         assert_eq!(sent1.lock().unwrap().len(), 1);
-        assert_eq!(sent1.lock().unwrap()[0], ("ch1".to_string(), "hello".to_string()));
+        assert_eq!(
+            sent1.lock().unwrap()[0],
+            ("ch1".to_string(), "hello".to_string())
+        );
         assert_eq!(sent2.lock().unwrap().len(), 1);
-        assert_eq!(sent2.lock().unwrap()[0], ("ch2".to_string(), "hello".to_string()));
+        assert_eq!(
+            sent2.lock().unwrap()[0],
+            ("ch2".to_string(), "hello".to_string())
+        );
     }
 
     #[tokio::test]
@@ -353,7 +377,11 @@ mod tests {
 
     #[test]
     fn test_split_message_newline_near_end_preferred() {
-        let text = format!("{}mid\n{}", "Start of message ".repeat(5), "end ".repeat(10));
+        let text = format!(
+            "{}mid\n{}",
+            "Start of message ".repeat(5),
+            "end ".repeat(10)
+        );
         let chunks = split_message(&text, 50);
         assert!(chunks.len() >= 2);
         assert_eq!(chunks.join(""), text);

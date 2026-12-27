@@ -1,6 +1,6 @@
-use async_trait::async_trait;
 use super::{Tool, ToolContext, ToolOutput};
 use crate::error::Result;
+use async_trait::async_trait;
 
 /// Email tool — send emails and check inbox using OAuth-connected accounts.
 pub struct EmailTool;
@@ -56,10 +56,7 @@ impl Tool for EmailTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let action = params
-            .get("action")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let action = params.get("action").and_then(|v| v.as_str()).unwrap_or("");
 
         let provider_pref = params.get("provider").and_then(|v| v.as_str());
 
@@ -73,7 +70,7 @@ impl Tool for EmailTool {
                     "email_microsoft"
                 } else {
                     return Ok(ToolOutput::error(
-                        "No email backend configured. Connect a Gmail or Microsoft account via OAuth first."
+                        "No email backend configured. Connect a Gmail or Microsoft account via OAuth first.",
                     ));
                 }
             }
@@ -121,16 +118,15 @@ impl Tool for EmailTool {
                         Ok(ToolOutput::ok(format!("Email sent to {to}: {subject}")))
                     }
                     None => {
-                        backend.send_message(to, &format!("Subject: {subject}\n\n{body}")).await?;
+                        backend
+                            .send_message(to, &format!("Subject: {subject}\n\n{body}"))
+                            .await?;
                         Ok(ToolOutput::ok(format!("Email sent to {to}")))
                     }
                 }
             }
             "inbox" => {
-                let count = params
-                    .get("count")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(10) as usize;
+                let count = params.get("count").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
 
                 match email_backend {
                     Some(eb) => {
@@ -159,12 +155,12 @@ impl Tool for EmailTool {
                         )))
                     }
                     None => Ok(ToolOutput::error(
-                        "Inbox listing requires an email backend with OAuth tokens"
+                        "Inbox listing requires an email backend with OAuth tokens",
                     )),
                 }
             }
             "search" => Ok(ToolOutput::error(
-                "Email search not yet implemented. Use 'inbox' to list recent emails."
+                "Email search not yet implemented. Use 'inbox' to list recent emails.",
             )),
             _ => Ok(ToolOutput::error(format!(
                 "Unknown email action '{action}'. Use: send, inbox, search"

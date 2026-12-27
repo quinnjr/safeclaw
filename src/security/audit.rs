@@ -105,13 +105,7 @@ impl AuditLogger {
     }
 
     /// Convenience: log an approval decision.
-    pub async fn log_approval(
-        &self,
-        tool_name: &str,
-        action: &str,
-        reasoning: &str,
-        source: &str,
-    ) {
+    pub async fn log_approval(&self, tool_name: &str, action: &str, reasoning: &str, source: &str) {
         self.log(
             "approval",
             Some(tool_name),
@@ -239,7 +233,8 @@ impl AuditLogger {
             ),
         };
 
-        let params_refs: Vec<&dyn rusqlite::types::ToSql> = params_vec.iter().map(|p| p.as_ref()).collect();
+        let params_refs: Vec<&dyn rusqlite::types::ToSql> =
+            params_vec.iter().map(|p| p.as_ref()).collect();
 
         let mut stmt = match db.prepare(sql) {
             Ok(s) => s,
@@ -361,10 +356,9 @@ impl AuditLogger {
                  AND created_at >= datetime(?3, '-1 minute') \
                  ORDER BY id DESC LIMIT 10";
             if let Ok(mut stmt) = db.prepare(sql) {
-                if let Ok(rows) = stmt.query_map(
-                    rusqlite::params![audit_id, t, created_at],
-                    row_to_entry,
-                ) {
+                if let Ok(rows) =
+                    stmt.query_map(rusqlite::params![audit_id, t, created_at], row_to_entry)
+                {
                     entries = rows.filter_map(|r| r.ok()).collect();
                 }
             }
@@ -397,10 +391,20 @@ mod tests {
     async fn test_log_and_recent() {
         let logger = make_logger().await;
         logger
-            .log_tool_call("exec", &serde_json::json!({"cmd": "ls"}), "file list", true, "agent", "list files", "user said ls")
+            .log_tool_call(
+                "exec",
+                &serde_json::json!({"cmd": "ls"}),
+                "file list",
+                true,
+                "agent",
+                "list files",
+                "user said ls",
+            )
             .await;
         logger.log_rate_limit("exec", "agent").await;
-        logger.log_pii_detected("SSN found", "redact", "agent").await;
+        logger
+            .log_pii_detected("SSN found", "redact", "agent")
+            .await;
 
         let entries = logger.recent(10, 0, None, None).await;
         assert_eq!(entries.len(), 3);
@@ -412,7 +416,9 @@ mod tests {
     #[tokio::test]
     async fn test_filter_by_event_type() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "").await;
+        logger
+            .log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "")
+            .await;
         logger.log_rate_limit("exec", "agent").await;
 
         let entries = logger.recent(10, 0, Some("rate_limit"), None).await;
@@ -423,8 +429,20 @@ mod tests {
     #[tokio::test]
     async fn test_filter_by_tool() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "").await;
-        logger.log_tool_call("web_search", &serde_json::json!({}), "ok", true, "agent", "", "").await;
+        logger
+            .log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "")
+            .await;
+        logger
+            .log_tool_call(
+                "web_search",
+                &serde_json::json!({}),
+                "ok",
+                true,
+                "agent",
+                "",
+                "",
+            )
+            .await;
 
         let entries = logger.recent(10, 0, None, Some("web_search")).await;
         assert_eq!(entries.len(), 1);
@@ -434,14 +452,32 @@ mod tests {
     #[tokio::test]
     async fn test_summary() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "").await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "fail", false, "agent", "", "").await;
+        logger
+            .log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "")
+            .await;
+        logger
+            .log_tool_call(
+                "exec",
+                &serde_json::json!({}),
+                "fail",
+                false,
+                "agent",
+                "",
+                "",
+            )
+            .await;
         logger.log_rate_limit("exec", "agent").await;
         logger.log_pii_detected("SSN", "redact", "agent").await;
         logger.log_2fa("exec", "challenge", "agent").await;
-        logger.log_permission_denied("exec", "blocked", "agent").await;
-        logger.log_approval("exec", "approve", "ok", "dashboard").await;
-        logger.log_approval("exec", "reject", "no", "dashboard").await;
+        logger
+            .log_permission_denied("exec", "blocked", "agent")
+            .await;
+        logger
+            .log_approval("exec", "approve", "ok", "dashboard")
+            .await;
+        logger
+            .log_approval("exec", "reject", "no", "dashboard")
+            .await;
 
         let summary = logger.summary().await;
         assert_eq!(summary.total_events, 8);
@@ -457,7 +493,17 @@ mod tests {
     #[tokio::test]
     async fn test_explain_action() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({"cmd": "rm -rf /"}), "done", true, "agent", "delete all", "user said delete").await;
+        logger
+            .log_tool_call(
+                "exec",
+                &serde_json::json!({"cmd": "rm -rf /"}),
+                "done",
+                true,
+                "agent",
+                "delete all",
+                "user said delete",
+            )
+            .await;
 
         let entries = logger.recent(1, 0, None, None).await;
         let chain = logger.explain_action(entries[0].id).await;

@@ -54,15 +54,39 @@ mod tests {
     #[test]
     fn error_display_messages() {
         let cases: Vec<(SafeAgentError, &str)> = vec![
-            (SafeAgentError::Config("bad key".into()), "config error: bad key"),
+            (
+                SafeAgentError::Config("bad key".into()),
+                "config error: bad key",
+            ),
             (SafeAgentError::Llm("timeout".into()), "LLM error: timeout"),
-            (SafeAgentError::SandboxViolation("path escape".into()), "sandbox violation: path escape"),
-            (SafeAgentError::RateLimited("too fast".into()), "rate limited: too fast"),
-            (SafeAgentError::Approval("not found".into()), "approval error: not found"),
-            (SafeAgentError::ToolNotFound("foo".into()), "tool not found: foo"),
-            (SafeAgentError::Messaging("offline".into()), "messaging error: offline"),
-            (SafeAgentError::PermissionDenied("blocked".into()), "permission denied: blocked"),
-            (SafeAgentError::Plugin("bad manifest".into()), "plugin error: bad manifest"),
+            (
+                SafeAgentError::SandboxViolation("path escape".into()),
+                "sandbox violation: path escape",
+            ),
+            (
+                SafeAgentError::RateLimited("too fast".into()),
+                "rate limited: too fast",
+            ),
+            (
+                SafeAgentError::Approval("not found".into()),
+                "approval error: not found",
+            ),
+            (
+                SafeAgentError::ToolNotFound("foo".into()),
+                "tool not found: foo",
+            ),
+            (
+                SafeAgentError::Messaging("offline".into()),
+                "messaging error: offline",
+            ),
+            (
+                SafeAgentError::PermissionDenied("blocked".into()),
+                "permission denied: blocked",
+            ),
+            (
+                SafeAgentError::Plugin("bad manifest".into()),
+                "plugin error: bad manifest",
+            ),
         ];
         for (err, expected) in cases {
             assert_eq!(err.to_string(), expected);
@@ -97,7 +121,6 @@ mod tests {
         let err: Result<i32> = Err(SafeAgentError::Config("fail".into()));
         assert!(err.is_err());
     }
-
 
     #[test]
     fn error_from_rusqlite() {

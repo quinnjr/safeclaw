@@ -74,31 +74,37 @@ pub fn build_engine(ctx: Arc<RhaiSkillCtx>) -> Engine {
     // -- sleep_ms(ms) — cooperative sleep that checks cancellation ---------
     {
         let c = ctx.clone();
-        engine.register_fn("sleep_ms", move |ms: i64| -> Result<(), Box<EvalAltResult>> {
-            check_cancel(&c)?;
-            let total = Duration::from_millis(ms.max(0) as u64);
-            let tick = Duration::from_millis(100);
-            let start = Instant::now();
-            while start.elapsed() < total {
-                if c.cancel.load(Ordering::Relaxed) {
-                    return Err("skill cancelled".into());
+        engine.register_fn(
+            "sleep_ms",
+            move |ms: i64| -> Result<(), Box<EvalAltResult>> {
+                check_cancel(&c)?;
+                let total = Duration::from_millis(ms.max(0) as u64);
+                let tick = Duration::from_millis(100);
+                let start = Instant::now();
+                while start.elapsed() < total {
+                    if c.cancel.load(Ordering::Relaxed) {
+                        return Err("skill cancelled".into());
+                    }
+                    let remaining = total.saturating_sub(start.elapsed());
+                    std::thread::sleep(tick.min(remaining));
                 }
-                let remaining = total.saturating_sub(start.elapsed());
-                std::thread::sleep(tick.min(remaining));
-            }
-            Ok(())
-        });
+                Ok(())
+            },
+        );
     }
 
     // -- http_get(url) -> String -------------------------------------------
     {
         let c = ctx.clone();
-        engine.register_fn("http_get", move |url: &str| -> Result<String, Box<EvalAltResult>> {
-            check_cancel(&c)?;
-            reqwest::blocking::get(url)
-                .and_then(|r| r.text())
-                .map_err(|e| format!("http_get failed: {e}").into())
-        });
+        engine.register_fn(
+            "http_get",
+            move |url: &str| -> Result<String, Box<EvalAltResult>> {
+                check_cancel(&c)?;
+                reqwest::blocking::get(url)
+                    .and_then(|r| r.text())
+                    .map_err(|e| format!("http_get failed: {e}").into())
+            },
+        );
     }
 
     // -- http_post(url, body, content_type) -> String ----------------------
@@ -106,7 +112,10 @@ pub fn build_engine(ctx: Arc<RhaiSkillCtx>) -> Engine {
         let c = ctx.clone();
         engine.register_fn(
             "http_post",
-            move |url: &str, body: &str, content_type: &str| -> Result<String, Box<EvalAltResult>> {
+            move |url: &str,
+                  body: &str,
+                  content_type: &str|
+                  -> Result<String, Box<EvalAltResult>> {
                 check_cancel(&c)?;
                 let client = reqwest::blocking::Client::new();
                 client
@@ -143,29 +152,34 @@ pub fn build_engine(ctx: Arc<RhaiSkillCtx>) -> Engine {
     engine.register_fn(
         "parse_json",
         |text: &str| -> Result<Dynamic, Box<EvalAltResult>> {
-            let val: serde_json::Value = serde_json::from_str(text)
-                .map_err(|e| format!("parse_json: {e}"))?;
+            let val: serde_json::Value =
+                serde_json::from_str(text).map_err(|e| format!("parse_json: {e}"))?;
             Ok(json_to_rhai(&val))
         },
     );
 
     // -- to_json(value) -> String ------------------------------------------
-    engine.register_fn("to_json", |val: Dynamic| -> Result<String, Box<EvalAltResult>> {
-        let json = rhai_dynamic_to_json(&val);
-        serde_json::to_string(&json).map_err(|e| format!("to_json: {e}").into())
-    });
+    engine.register_fn(
+        "to_json",
+        |val: Dynamic| -> Result<String, Box<EvalAltResult>> {
+            let json = rhai_dynamic_to_json(&val);
+            serde_json::to_string(&json).map_err(|e| format!("to_json: {e}").into())
+        },
+    );
 
     // -- read_file(relative_path) -> String --------------------------------
     {
         let c = ctx.clone();
-        engine.register_fn("read_file", move |path: &str| -> Result<String, Box<EvalAltResult>> {
-            let full = c.data_dir.join(path);
-            if !full.starts_with(&c.data_dir) {
-                return Err("path escapes data directory".into());
-            }
-            std::fs::read_to_string(&full)
-                .map_err(|e| format!("read_file({path}): {e}").into())
-        });
+        engine.register_fn(
+            "read_file",
+            move |path: &str| -> Result<String, Box<EvalAltResult>> {
+                let full = c.data_dir.join(path);
+                if !full.starts_with(&c.data_dir) {
+                    return Err("path escapes data directory".into());
+                }
+                std::fs::read_to_string(&full).map_err(|e| format!("read_file({path}): {e}").into())
+            },
+        );
     }
 
     // -- write_file(relative_path, content) --------------------------------

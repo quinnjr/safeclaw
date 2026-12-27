@@ -3,7 +3,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{Request, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Json, Redirect, Response};
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
@@ -65,7 +65,11 @@ fn validate_token(req: &Request<Body>, secret: &[u8]) -> bool {
 }
 
 /// Mint a new JWT signed with the server's secret.
-fn mint_token(secret: &[u8], subject: &str, method: &str) -> Result<String, jsonwebtoken::errors::Error> {
+fn mint_token(
+    secret: &[u8],
+    subject: &str,
+    method: &str,
+) -> Result<String, jsonwebtoken::errors::Error> {
     mint_token_with_user(secret, subject, method, None, None)
 }
 
@@ -91,7 +95,11 @@ fn mint_token_with_user(
         role: role.map(|s| s.to_string()),
     };
 
-    encode(&Header::default(), &claims, &EncodingKey::from_secret(secret))
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -148,10 +156,7 @@ pub struct LoginBody {
 /// Supports two modes:
 /// 1. **Legacy**: just `password` → checks against dashboard_password config.
 /// 2. **Multi-user**: `username` + `password` → authenticates against the users table.
-pub async fn login(
-    State(state): State<DashState>,
-    Json(body): Json<LoginBody>,
-) -> Response {
+pub async fn login(State(state): State<DashState>, Json(body): Json<LoginBody>) -> Response {
     if !state.config.dashboard.password_enabled {
         return (
             StatusCode::FORBIDDEN,
@@ -162,7 +167,11 @@ pub async fn login(
 
     // Multi-user login: username + password
     if let Some(ref username) = body.username {
-        let user = state.agent.user_manager.authenticate(username, &body.password).await;
+        let user = state
+            .agent
+            .user_manager
+            .authenticate(username, &body.password)
+            .await;
         match user {
             Some(u) => {
                 // Check if 2FA is required before issuing a full session JWT.
@@ -182,13 +191,18 @@ pub async fn login(
                             return (
                                 StatusCode::INTERNAL_SERVER_ERROR,
                                 Json(serde_json::json!({ "ok": false, "error": "internal error" })),
-                            ).into_response();
+                            )
+                                .into_response();
                         }
                     };
 
                     let mut methods = Vec::new();
-                    if totp_enabled { methods.push("totp"); }
-                    if has_passkeys { methods.push("passkey"); }
+                    if totp_enabled {
+                        methods.push("totp");
+                    }
+                    if has_passkeys {
+                        methods.push("passkey");
+                    }
 
                     info!(username = %u.username, "2FA challenge issued");
                     return Json(serde_json::json!({
@@ -197,7 +211,8 @@ pub async fn login(
                         "challenge_token": challenge,
                         "methods": methods,
                         "user_id": u.id,
-                    })).into_response();
+                    }))
+                    .into_response();
                 }
 
                 // No 2FA — issue full session JWT directly
@@ -214,7 +229,8 @@ pub async fn login(
                         return (
                             StatusCode::INTERNAL_SERVER_ERROR,
                             Json(serde_json::json!({ "ok": false, "error": "internal error" })),
-                        ).into_response();
+                        )
+                            .into_response();
                     }
                 };
 
@@ -225,22 +241,29 @@ pub async fn login(
                 headers.insert(axum::http::header::SET_COOKIE, cookie.parse().unwrap());
 
                 info!(username = %u.username, role = %u.role, "user login successful");
-                return (headers, Json(serde_json::json!({
-                    "ok": true,
-                    "user": {
-                        "id": u.id,
-                        "username": u.username,
-                        "display_name": u.display_name,
-                        "role": u.role,
-                    }
-                }))).into_response();
+                return (
+                    headers,
+                    Json(serde_json::json!({
+                        "ok": true,
+                        "user": {
+                            "id": u.id,
+                            "username": u.username,
+                            "display_name": u.display_name,
+                            "role": u.role,
+                        }
+                    })),
+                )
+                    .into_response();
             }
             None => {
                 warn!(username, "multi-user login failed");
                 return (
                     StatusCode::UNAUTHORIZED,
-                    Json(serde_json::json!({ "ok": false, "error": "invalid username or password" })),
-                ).into_response();
+                    Json(
+                        serde_json::json!({ "ok": false, "error": "invalid username or password" }),
+                    ),
+                )
+                    .into_response();
             }
         }
     }
@@ -286,10 +309,7 @@ pub async fn logout() -> Response {
 
 /// GET /api/auth/check — report whether the current request carries a valid JWT.
 /// Also returns user identity if available (multi-user mode).
-pub async fn check(
-    State(state): State<DashState>,
-    req: Request<Body>,
-) -> Json<serde_json::Value> {
+pub async fn check(State(state): State<DashState>, req: Request<Body>) -> Json<serde_json::Value> {
     match extract_claims(&req, &state.jwt_secret) {
         Some(claims) => {
             let mut resp = serde_json::json!({
@@ -306,9 +326,7 @@ pub async fn check(
             }
             Json(resp)
         }
-        None => {
-            Json(serde_json::json!({ "required": true, "authenticated": false }))
-        }
+        None => Json(serde_json::json!({ "required": true, "authenticated": false })),
     }
 }
 
@@ -324,11 +342,9 @@ struct SsoProviderInfo {
     login_url: String,
 }
 
-pub async fn login_info(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
-    let password_enabled = state.config.dashboard.password_enabled
-        && !state.dashboard_password.is_empty();
+pub async fn login_info(State(state): State<DashState>) -> Json<serde_json::Value> {
+    let password_enabled =
+        state.config.dashboard.password_enabled && !state.dashboard_password.is_empty();
 
     let sso_providers: Vec<SsoProviderInfo> = state
         .config
@@ -397,8 +413,7 @@ fn sso_callback_url(provider_id: &str) -> String {
             return format!("{tunnel}/api/auth/sso/{provider_id}/callback");
         }
     }
-    let bind = std::env::var("DASHBOARD_BIND")
-        .unwrap_or_else(|_| "http://localhost:3031".into());
+    let bind = std::env::var("DASHBOARD_BIND").unwrap_or_else(|_| "http://localhost:3031".into());
     format!("{bind}/api/auth/sso/{provider_id}/callback")
 }
 
@@ -409,7 +424,13 @@ pub async fn sso_start(
     Path(provider_id): Path<String>,
 ) -> Result<Redirect, (StatusCode, Json<serde_json::Value>)> {
     // Check that this provider is allowed for SSO
-    if !state.config.dashboard.sso_providers.iter().any(|p| p == &provider_id) {
+    if !state
+        .config
+        .dashboard
+        .sso_providers
+        .iter()
+        .any(|p| p == &provider_id)
+    {
         return Err((
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({ "error": format!("SSO via {provider_id} not enabled") })),
@@ -417,7 +438,10 @@ pub async fn sso_start(
     }
 
     let provider = oauth::find_provider(&provider_id).ok_or_else(|| {
-        (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "unknown provider" })))
+        (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "unknown provider" })),
+        )
     })?;
 
     let (client_id, _) = sso_client_credentials(&state, provider).ok_or_else(|| {
@@ -485,7 +509,13 @@ pub async fn sso_callback(
     };
 
     // Check provider is allowed
-    if !state.config.dashboard.sso_providers.iter().any(|p| p == &provider_id) {
+    if !state
+        .config
+        .dashboard
+        .sso_providers
+        .iter()
+        .any(|p| p == &provider_id)
+    {
         return error_page("This SSO provider is not enabled.");
     }
 
@@ -522,16 +552,18 @@ pub async fn sso_callback(
     ];
 
     let req = match provider.token_exchange {
-        oauth::TokenExchangeStyle::Standard => {
-            client.post(provider.token_url).form(&form)
-        }
-        oauth::TokenExchangeStyle::GitHubStyle => {
-            client.post(provider.token_url).form(&form).header("Accept", "application/json")
-        }
+        oauth::TokenExchangeStyle::Standard => client.post(provider.token_url).form(&form),
+        oauth::TokenExchangeStyle::GitHubStyle => client
+            .post(provider.token_url)
+            .form(&form)
+            .header("Accept", "application/json"),
         oauth::TokenExchangeStyle::BasicAuth => {
             // Remove client_id/secret from form, use basic auth instead
             form.retain(|(k, _)| *k != "client_id" && *k != "client_secret");
-            client.post(provider.token_url).form(&form).basic_auth(&client_id, Some(&client_secret))
+            client
+                .post(provider.token_url)
+                .form(&form)
+                .basic_auth(&client_id, Some(&client_secret))
         }
     };
 
@@ -567,12 +599,17 @@ pub async fn sso_callback(
 
     // Check if this email is allowed
     if !state.config.dashboard.sso_allowed_emails.is_empty()
-        && !state.config.dashboard.sso_allowed_emails.iter().any(|e| {
-            e.eq_ignore_ascii_case(&email)
-        })
+        && !state
+            .config
+            .dashboard
+            .sso_allowed_emails
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(&email))
     {
         warn!(email = %email, "SSO login denied: email not in allowed list");
-        return error_page(&format!("Your email ({email}) is not authorized to access this dashboard."));
+        return error_page(&format!(
+            "Your email ({email}) is not authorized to access this dashboard."
+        ));
     }
 
     // Try to find a matching user by email for multi-user mode
@@ -611,10 +648,7 @@ pub async fn sso_callback(
 
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(axum::http::header::SET_COOKIE, cookie.parse().unwrap());
-    headers.insert(
-        axum::http::header::LOCATION,
-        "/".parse().unwrap(),
-    );
+    headers.insert(axum::http::header::LOCATION, "/".parse().unwrap());
 
     (StatusCode::FOUND, headers).into_response()
 }
@@ -627,18 +661,20 @@ async fn fetch_sso_email(provider: &oauth::OAuthProvider, access_token: &str) ->
 
     let client = reqwest::Client::new();
     let resp = match provider.userinfo_method {
-        oauth::UserInfoMethod::BearerGet | oauth::UserInfoMethod::SlackStyle => {
-            client.get(provider.userinfo_url)
-                .bearer_auth(access_token)
-                .header("User-Agent", "safeclaw/1.0")
-                .send().await.ok()?
-        }
-        oauth::UserInfoMethod::BearerPost => {
-            client.post(provider.userinfo_url)
-                .bearer_auth(access_token)
-                .header("User-Agent", "safeclaw/1.0")
-                .send().await.ok()?
-        }
+        oauth::UserInfoMethod::BearerGet | oauth::UserInfoMethod::SlackStyle => client
+            .get(provider.userinfo_url)
+            .bearer_auth(access_token)
+            .header("User-Agent", "safeclaw/1.0")
+            .send()
+            .await
+            .ok()?,
+        oauth::UserInfoMethod::BearerPost => client
+            .post(provider.userinfo_url)
+            .bearer_auth(access_token)
+            .header("User-Agent", "safeclaw/1.0")
+            .send()
+            .await
+            .ok()?,
     };
 
     if !resp.status().is_success() {
@@ -664,10 +700,13 @@ async fn fetch_sso_email(provider: &oauth::OAuthProvider, access_token: &str) ->
             }
         }
         // Fallback: fetch from /user/emails
-        let emails_resp = client.get("https://api.github.com/user/emails")
+        let emails_resp = client
+            .get("https://api.github.com/user/emails")
             .bearer_auth(access_token)
             .header("User-Agent", "safeclaw/1.0")
-            .send().await.ok()?;
+            .send()
+            .await
+            .ok()?;
         if emails_resp.status().is_success() {
             let emails: Vec<serde_json::Value> = emails_resp.json().await.ok()?;
             for e in &emails {
@@ -679,19 +718,28 @@ async fn fetch_sso_email(provider: &oauth::OAuthProvider, access_token: &str) ->
             }
             // Just use first email
             if let Some(first) = emails.first() {
-                return first.get("email").and_then(|v| v.as_str()).map(|s| s.to_string());
+                return first
+                    .get("email")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
             }
         }
-        return root.get("login").and_then(|v| v.as_str()).map(|s| s.to_string());
+        return root
+            .get("login")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
     }
 
     match provider.email_json_path {
-        oauth::EmailPath::Field(key) => root.get(key).and_then(|v| v.as_str()).map(|s| s.to_string()),
-        oauth::EmailPath::FieldOrFallback(a, b) => {
-            root.get(a).and_then(|v| v.as_str())
-                .or_else(|| root.get(b).and_then(|v| v.as_str()))
-                .map(|s| s.to_string())
-        }
+        oauth::EmailPath::Field(key) => root
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        oauth::EmailPath::FieldOrFallback(a, b) => root
+            .get(a)
+            .and_then(|v| v.as_str())
+            .or_else(|| root.get(b).and_then(|v| v.as_str()))
+            .map(|s| s.to_string()),
     }
 }
 
@@ -727,11 +775,13 @@ pub async fn verify_2fa(
     State(state): State<DashState>,
     Json(body): Json<Verify2faBody>,
 ) -> Response {
-    let Some(user_id) = authn::verify_challenge_token(&state.jwt_secret, &body.challenge_token) else {
+    let Some(user_id) = authn::verify_challenge_token(&state.jwt_secret, &body.challenge_token)
+    else {
         return (
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({ "ok": false, "error": "invalid or expired challenge token" })),
-        ).into_response();
+        )
+            .into_response();
     };
 
     let user = match state.agent.user_manager.get_by_id(&user_id).await {
@@ -740,7 +790,8 @@ pub async fn verify_2fa(
             return (
                 StatusCode::UNAUTHORIZED,
                 Json(serde_json::json!({ "ok": false, "error": "user not found" })),
-            ).into_response();
+            )
+                .into_response();
         }
     };
 
@@ -750,20 +801,30 @@ pub async fn verify_2fa(
             return (
                 StatusCode::UNAUTHORIZED,
                 Json(serde_json::json!({ "ok": false, "error": "invalid TOTP code" })),
-            ).into_response();
+            )
+                .into_response();
         }
     } else if let Some(ref code) = body.recovery_code {
-        if !state.agent.user_manager.verify_recovery_code(&user.id, code).await {
+        if !state
+            .agent
+            .user_manager
+            .verify_recovery_code(&user.id, code)
+            .await
+        {
             return (
                 StatusCode::UNAUTHORIZED,
                 Json(serde_json::json!({ "ok": false, "error": "invalid recovery code" })),
-            ).into_response();
+            )
+                .into_response();
         }
     } else {
         return (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "ok": false, "error": "totp_code or recovery_code required" })),
-        ).into_response();
+            Json(
+                serde_json::json!({ "ok": false, "error": "totp_code or recovery_code required" }),
+            ),
+        )
+            .into_response();
     }
 
     // Issue full session JWT
@@ -780,7 +841,8 @@ pub async fn verify_2fa(
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({ "ok": false, "error": "internal error" })),
-            ).into_response();
+            )
+                .into_response();
         }
     };
 
@@ -791,15 +853,19 @@ pub async fn verify_2fa(
     headers.insert(axum::http::header::SET_COOKIE, cookie.parse().unwrap());
 
     info!(username = %user.username, "2FA verification successful");
-    (headers, Json(serde_json::json!({
-        "ok": true,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "display_name": user.display_name,
-            "role": user.role,
-        }
-    }))).into_response()
+    (
+        headers,
+        Json(serde_json::json!({
+            "ok": true,
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "display_name": user.display_name,
+                "role": user.role,
+            }
+        })),
+    )
+        .into_response()
 }
 
 // ---------------------------------------------------------------------------
@@ -812,12 +878,13 @@ fn session_user_id(req: &Request<Body>, secret: &[u8]) -> Option<String> {
 }
 
 /// GET /api/auth/2fa/status — report TOTP status and passkey count.
-pub async fn totp_status(
-    State(state): State<DashState>,
-    req: Request<Body>,
-) -> Response {
+pub async fn totp_status(State(state): State<DashState>, req: Request<Body>) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     let totp_enabled = state.agent.user_manager.is_totp_enabled(&user_id).await;
@@ -832,21 +899,29 @@ pub async fn totp_status(
         "totp_enabled": totp_enabled,
         "passkey_count": passkey_count,
         "passkeys_available": passkeys_available,
-    })).into_response()
+    }))
+    .into_response()
 }
 
 /// POST /api/auth/2fa/setup — generate a new TOTP secret + recovery codes.
-pub async fn setup_totp(
-    State(state): State<DashState>,
-    req: Request<Body>,
-) -> Response {
+pub async fn setup_totp(State(state): State<DashState>, req: Request<Body>) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     let user = match state.agent.user_manager.get_by_id(&user_id).await {
         Ok(u) => u,
-        Err(_) => return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "user not found" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "user not found" })),
+            )
+                .into_response();
+        }
     };
 
     match state.agent.user_manager.setup_totp(&user_id).await {
@@ -857,11 +932,16 @@ pub async fn setup_totp(
                 "secret": secret,
                 "otpauth_uri": uri,
                 "recovery_codes": recovery_codes,
-            })).into_response()
+            }))
+            .into_response()
         }
         Err(e) => {
             error!(user_id, err = %e, "failed to setup TOTP");
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))).into_response()
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
+            )
+                .into_response()
         }
     }
 }
@@ -872,27 +952,49 @@ pub struct EnableTotpBody {
 }
 
 /// POST /api/auth/2fa/enable — verify a TOTP code and activate 2FA.
-pub async fn enable_totp(
-    State(state): State<DashState>,
-    req: Request<Body>,
-) -> Response {
+pub async fn enable_totp(State(state): State<DashState>, req: Request<Body>) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     // Parse body manually since we already consumed the request
     let body_bytes = match axum::body::to_bytes(req.into_body(), 4096).await {
         Ok(b) => b,
-        Err(_) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": "invalid body" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "invalid body" })),
+            )
+                .into_response();
+        }
     };
     let body: EnableTotpBody = match serde_json::from_slice(&body_bytes) {
         Ok(b) => b,
-        Err(_) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": "invalid JSON" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "invalid JSON" })),
+            )
+                .into_response();
+        }
     };
 
-    match state.agent.user_manager.enable_totp(&user_id, &body.code).await {
+    match state
+        .agent
+        .user_manager
+        .enable_totp(&user_id, &body.code)
+        .await
+    {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -902,31 +1004,57 @@ pub struct DisableTotpBody {
 }
 
 /// POST /api/auth/2fa/disable — disable TOTP 2FA (requires valid TOTP code).
-pub async fn disable_totp(
-    State(state): State<DashState>,
-    req: Request<Body>,
-) -> Response {
+pub async fn disable_totp(State(state): State<DashState>, req: Request<Body>) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     let body_bytes = match axum::body::to_bytes(req.into_body(), 4096).await {
         Ok(b) => b,
-        Err(_) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": "invalid body" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "invalid body" })),
+            )
+                .into_response();
+        }
     };
     let body: DisableTotpBody = match serde_json::from_slice(&body_bytes) {
         Ok(b) => b,
-        Err(_) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": "invalid JSON" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "invalid JSON" })),
+            )
+                .into_response();
+        }
     };
 
     // Verify code first
-    if !state.agent.user_manager.verify_totp(&user_id, &body.code).await {
-        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": "invalid TOTP code" }))).into_response();
+    if !state
+        .agent
+        .user_manager
+        .verify_totp(&user_id, &body.code)
+        .await
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "ok": false, "error": "invalid TOTP code" })),
+        )
+            .into_response();
     }
 
     match state.agent.user_manager.disable_totp(&user_id).await {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -940,26 +1068,48 @@ pub async fn passkey_register_start(
     req: Request<Body>,
 ) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     let Some(ref pm) = state.passkey_manager else {
-        return (StatusCode::NOT_IMPLEMENTED, Json(serde_json::json!({ "error": "passkeys not configured" }))).into_response();
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(serde_json::json!({ "error": "passkeys not configured" })),
+        )
+            .into_response();
     };
 
     let user = match state.agent.user_manager.get_by_id(&user_id).await {
         Ok(u) => u,
-        Err(_) => return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "user not found" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "user not found" })),
+            )
+                .into_response();
+        }
     };
 
-    match pm.start_registration(&user.id, &user.username, &user.display_name).await {
+    match pm
+        .start_registration(&user.id, &user.username, &user.display_name)
+        .await
+    {
         Ok(ccr) => Json(serde_json::json!({
             "ok": true,
             "options": ccr,
-        })).into_response(),
+        }))
+        .into_response(),
         Err(e) => {
             error!(user_id, err = %e, "passkey registration start failed");
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))).into_response()
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
+            )
+                .into_response()
         }
     }
 }
@@ -977,26 +1127,53 @@ pub async fn passkey_register_finish(
     req: Request<Body>,
 ) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     let Some(ref pm) = state.passkey_manager else {
-        return (StatusCode::NOT_IMPLEMENTED, Json(serde_json::json!({ "error": "passkeys not configured" }))).into_response();
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(serde_json::json!({ "error": "passkeys not configured" })),
+        )
+            .into_response();
     };
 
     let body_bytes = match axum::body::to_bytes(req.into_body(), 65536).await {
         Ok(b) => b,
-        Err(_) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": "invalid body" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": "invalid body" })),
+            )
+                .into_response();
+        }
     };
     let body: PasskeyRegisterFinishBody = match serde_json::from_slice(&body_bytes) {
         Ok(b) => b,
-        Err(e) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": format!("invalid JSON: {e}") }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "error": format!("invalid JSON: {e}") })),
+            )
+                .into_response();
+        }
     };
 
     let name = body.name.as_deref().unwrap_or("Passkey");
-    match pm.finish_registration(&user_id, &body.credential, name).await {
+    match pm
+        .finish_registration(&user_id, &body.credential, name)
+        .await
+    {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))).into_response(),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -1011,22 +1188,36 @@ pub async fn passkey_auth_start(
     State(state): State<DashState>,
     Json(body): Json<PasskeyAuthStartBody>,
 ) -> Response {
-    let Some(user_id) = authn::verify_challenge_token(&state.jwt_secret, &body.challenge_token) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "invalid or expired challenge token" }))).into_response();
+    let Some(user_id) = authn::verify_challenge_token(&state.jwt_secret, &body.challenge_token)
+    else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "invalid or expired challenge token" })),
+        )
+            .into_response();
     };
 
     let Some(ref pm) = state.passkey_manager else {
-        return (StatusCode::NOT_IMPLEMENTED, Json(serde_json::json!({ "error": "passkeys not configured" }))).into_response();
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(serde_json::json!({ "error": "passkeys not configured" })),
+        )
+            .into_response();
     };
 
     match pm.start_authentication(&user_id).await {
         Ok(rcr) => Json(serde_json::json!({
             "ok": true,
             "options": rcr,
-        })).into_response(),
+        }))
+        .into_response(),
         Err(e) => {
             error!(user_id = %user_id, err = %e, "passkey auth start failed");
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))).into_response()
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
+            )
+                .into_response()
         }
     }
 }
@@ -1043,25 +1234,41 @@ pub async fn passkey_auth_finish(
     State(state): State<DashState>,
     Json(body): Json<PasskeyAuthFinishBody>,
 ) -> Response {
-    let Some(user_id) = authn::verify_challenge_token(&state.jwt_secret, &body.challenge_token) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "invalid or expired challenge token" }))).into_response();
+    let Some(user_id) = authn::verify_challenge_token(&state.jwt_secret, &body.challenge_token)
+    else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "invalid or expired challenge token" })),
+        )
+            .into_response();
     };
 
     let Some(ref pm) = state.passkey_manager else {
-        return (StatusCode::NOT_IMPLEMENTED, Json(serde_json::json!({ "error": "passkeys not configured" }))).into_response();
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(serde_json::json!({ "error": "passkeys not configured" })),
+        )
+            .into_response();
     };
 
     if let Err(e) = pm.finish_authentication(&user_id, &body.credential).await {
         return (
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
-        ).into_response();
+        )
+            .into_response();
     }
 
     // Issue full session JWT
     let user = match state.agent.user_manager.get_by_id(&user_id).await {
         Ok(u) => u,
-        Err(_) => return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "user not found" }))).into_response(),
+        Err(_) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "error": "user not found" })),
+            )
+                .into_response();
+        }
     };
 
     let token = match mint_token_with_user(
@@ -1074,7 +1281,11 @@ pub async fn passkey_auth_finish(
         Ok(t) => t,
         Err(e) => {
             error!("failed to mint JWT after passkey auth: {e}");
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({ "ok": false, "error": "internal error" }))).into_response();
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "ok": false, "error": "internal error" })),
+            )
+                .into_response();
         }
     };
 
@@ -1085,24 +1296,29 @@ pub async fn passkey_auth_finish(
     headers.insert(axum::http::header::SET_COOKIE, cookie.parse().unwrap());
 
     info!(username = %user.username, "passkey authentication successful");
-    (headers, Json(serde_json::json!({
-        "ok": true,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "display_name": user.display_name,
-            "role": user.role,
-        }
-    }))).into_response()
+    (
+        headers,
+        Json(serde_json::json!({
+            "ok": true,
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "display_name": user.display_name,
+                "role": user.role,
+            }
+        })),
+    )
+        .into_response()
 }
 
 /// GET /api/auth/passkeys — list the current user's registered passkeys.
-pub async fn list_passkeys(
-    State(state): State<DashState>,
-    req: Request<Body>,
-) -> Response {
+pub async fn list_passkeys(State(state): State<DashState>, req: Request<Body>) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     let Some(ref pm) = state.passkey_manager else {
@@ -1121,16 +1337,28 @@ pub async fn delete_passkey(
     req: Request<Body>,
 ) -> Response {
     let Some(user_id) = session_user_id(&req, &state.jwt_secret) else {
-        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "error": "not authenticated" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "not authenticated" })),
+        )
+            .into_response();
     };
 
     let Some(ref pm) = state.passkey_manager else {
-        return (StatusCode::NOT_IMPLEMENTED, Json(serde_json::json!({ "error": "passkeys not configured" }))).into_response();
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(serde_json::json!({ "error": "passkeys not configured" })),
+        )
+            .into_response();
     };
 
     match pm.delete_passkey(&user_id, &passkey_id).await {
         Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
-        Err(e) => (StatusCode::NOT_FOUND, Json(serde_json::json!({ "ok": false, "error": e.to_string() }))).into_response(),
+        Err(e) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -1173,7 +1401,10 @@ mod tests {
     #[test]
     fn validate_token_malformed() {
         let req = Request::builder()
-            .header(axum::http::header::COOKIE, format!("{COOKIE_NAME}=not-a-jwt"))
+            .header(
+                axum::http::header::COOKIE,
+                format!("{COOKIE_NAME}=not-a-jwt"),
+            )
             .body(Body::empty())
             .unwrap();
         assert!(!validate_token(&req, b"secret"));
@@ -1229,7 +1460,10 @@ mod tests {
     fn oauth_urlencoding_special_chars() {
         assert_eq!(oauth_urlencoding("hello world"), "hello%20world");
         assert_eq!(oauth_urlencoding("a&b=c"), "a%26b%3Dc");
-        assert_eq!(oauth_urlencoding("https://example.com"), "https%3A%2F%2Fexample.com");
+        assert_eq!(
+            oauth_urlencoding("https://example.com"),
+            "https%3A%2F%2Fexample.com"
+        );
         assert_eq!(oauth_urlencoding("a+b"), "a%2Bb");
         assert_eq!(oauth_urlencoding("x@y"), "x%40y");
         assert_eq!(oauth_urlencoding("q?k=v#frag"), "q%3Fk%3Dv%23frag");
@@ -1252,18 +1486,28 @@ mod tests {
 
     #[test]
     fn sso_callback_url_uses_tunnel() {
-        unsafe { std::env::set_var("TUNNEL_URL", "https://myapp.ngrok.io"); }
+        unsafe {
+            std::env::set_var("TUNNEL_URL", "https://myapp.ngrok.io");
+        }
         let url = sso_callback_url("google");
         assert_eq!(url, "https://myapp.ngrok.io/api/auth/sso/google/callback");
-        unsafe { std::env::remove_var("TUNNEL_URL"); }
+        unsafe {
+            std::env::remove_var("TUNNEL_URL");
+        }
     }
 
     #[test]
     fn sso_callback_url_falls_back_to_dashboard_bind() {
-        unsafe { std::env::remove_var("TUNNEL_URL"); }
-        unsafe { std::env::set_var("DASHBOARD_BIND", "http://localhost:9999"); }
+        unsafe {
+            std::env::remove_var("TUNNEL_URL");
+        }
+        unsafe {
+            std::env::set_var("DASHBOARD_BIND", "http://localhost:9999");
+        }
         let url = sso_callback_url("github");
         assert_eq!(url, "http://localhost:9999/api/auth/sso/github/callback");
-        unsafe { std::env::remove_var("DASHBOARD_BIND"); }
+        unsafe {
+            std::env::remove_var("DASHBOARD_BIND");
+        }
     }
 }

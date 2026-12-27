@@ -147,9 +147,7 @@ pub async fn handle_bot_command(
                 if n > 0 {
                     CommandResult::Reply(format!("✅ Approved {target}"))
                 } else {
-                    CommandResult::Reply(format!(
-                        "Action {target} not found or already resolved."
-                    ))
+                    CommandResult::Reply(format!("Action {target} not found or already resolved."))
                 }
             } else {
                 CommandResult::Reply(format!("Usage: {pfx}approve <id|all>"))
@@ -181,9 +179,7 @@ pub async fn handle_bot_command(
                 if n > 0 {
                     CommandResult::Reply(format!("❌ Rejected {target}"))
                 } else {
-                    CommandResult::Reply(format!(
-                        "Action {target} not found or already resolved."
-                    ))
+                    CommandResult::Reply(format!("Action {target} not found or already resolved."))
                 }
             } else {
                 CommandResult::Reply(format!("Usage: {pfx}reject <id|all>"))

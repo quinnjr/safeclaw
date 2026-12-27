@@ -201,7 +201,8 @@ impl GoalManager {
         };
 
         let mut stmt = db.prepare(&sql)?;
-        let params_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+        let params_refs: Vec<&dyn rusqlite::types::ToSql> =
+            params.iter().map(|p| p.as_ref()).collect();
         let rows = stmt.query_map(params_refs.as_slice(), |row| Ok(Self::row_to_goal(row)))?;
 
         for row in rows {
@@ -448,10 +449,11 @@ impl GoalManager {
         db: &Connection,
         goal_id: &str,
     ) -> std::result::Result<(usize, usize, usize), rusqlite::Error> {
-        let total: i64 =
-            db.query_row("SELECT COUNT(*) FROM goal_tasks WHERE goal_id = ?1", [goal_id], |r| {
-                r.get(0)
-            })?;
+        let total: i64 = db.query_row(
+            "SELECT COUNT(*) FROM goal_tasks WHERE goal_id = ?1",
+            [goal_id],
+            |r| r.get(0),
+        )?;
         let completed: i64 = db.query_row(
             "SELECT COUNT(*) FROM goal_tasks WHERE goal_id = ?1 AND status = 'completed'",
             [goal_id],
@@ -492,7 +494,12 @@ impl GoalManager {
             status: TaskStatus::from_str(&row.get::<_, String>(4).unwrap_or_default()),
             tool_call: tool_call_str.and_then(|s| serde_json::from_str(&s).ok()),
             depends_on: depends_str
-                .map(|s| s.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect())
+                .map(|s| {
+                    s.split(',')
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                        .collect()
+                })
                 .unwrap_or_default(),
             result: row.get(7).unwrap_or(None),
             sort_order: row.get(8).unwrap_or(0),
@@ -512,7 +519,10 @@ mod tests {
         let db = db::test_db();
         let mgr = GoalManager::new(db);
 
-        let id = mgr.create_goal("Test goal", "A description", 5, None).await.unwrap();
+        let id = mgr
+            .create_goal("Test goal", "A description", 5, None)
+            .await
+            .unwrap();
         let goal = mgr.get_goal(&id).await.unwrap();
         assert_eq!(goal.title, "Test goal");
         assert_eq!(goal.description, "A description");
@@ -528,7 +538,9 @@ mod tests {
 
         mgr.create_goal("Active goal", "", 1, None).await.unwrap();
         let id2 = mgr.create_goal("Paused goal", "", 2, None).await.unwrap();
-        mgr.update_goal_status(&id2, GoalStatus::Paused).await.unwrap();
+        mgr.update_goal_status(&id2, GoalStatus::Paused)
+            .await
+            .unwrap();
 
         let active = mgr.list_goals(Some("active"), 100, 0).await.unwrap();
         assert_eq!(active.len(), 1);
@@ -544,9 +556,19 @@ mod tests {
         let mgr = GoalManager::new(db);
 
         let goal_id = mgr.create_goal("Task goal", "", 0, None).await.unwrap();
-        let t1 = mgr.add_task(&goal_id, "Step 1", "First step", None, &[], 0).await.unwrap();
+        let t1 = mgr
+            .add_task(&goal_id, "Step 1", "First step", None, &[], 0)
+            .await
+            .unwrap();
         let _t2 = mgr
-            .add_task(&goal_id, "Step 2", "Depends on step 1", None, &[t1.clone()], 1)
+            .add_task(
+                &goal_id,
+                "Step 2",
+                "Depends on step 1",
+                None,
+                &[t1.clone()],
+                1,
+            )
             .await
             .unwrap();
 
@@ -564,15 +586,23 @@ mod tests {
         let mgr = GoalManager::new(db);
 
         let goal_id = mgr.create_goal("Dep goal", "", 10, None).await.unwrap();
-        let t1 = mgr.add_task(&goal_id, "First", "", None, &[], 0).await.unwrap();
-        let _t2 = mgr.add_task(&goal_id, "Second", "", None, &[t1.clone()], 1).await.unwrap();
+        let t1 = mgr
+            .add_task(&goal_id, "First", "", None, &[], 0)
+            .await
+            .unwrap();
+        let _t2 = mgr
+            .add_task(&goal_id, "Second", "", None, &[t1.clone()], 1)
+            .await
+            .unwrap();
 
         // First actionable should be t1 (no deps)
         let (_, task) = mgr.next_actionable_task().await.unwrap().unwrap();
         assert_eq!(task.title, "First");
 
         // Complete t1
-        mgr.update_task_status(&t1, TaskStatus::Completed, Some("done")).await.unwrap();
+        mgr.update_task_status(&t1, TaskStatus::Completed, Some("done"))
+            .await
+            .unwrap();
 
         // Now t2 should be actionable
         let (_, task) = mgr.next_actionable_task().await.unwrap().unwrap();
@@ -585,9 +615,14 @@ mod tests {
         let mgr = GoalManager::new(db);
 
         let goal_id = mgr.create_goal("Auto-complete", "", 0, None).await.unwrap();
-        let t1 = mgr.add_task(&goal_id, "Only task", "", None, &[], 0).await.unwrap();
+        let t1 = mgr
+            .add_task(&goal_id, "Only task", "", None, &[], 0)
+            .await
+            .unwrap();
 
-        mgr.update_task_status(&t1, TaskStatus::Completed, None).await.unwrap();
+        mgr.update_task_status(&t1, TaskStatus::Completed, None)
+            .await
+            .unwrap();
 
         // next_actionable_task triggers auto-completion check
         let result = mgr.next_actionable_task().await.unwrap();
@@ -603,7 +638,9 @@ mod tests {
         let mgr = GoalManager::new(db);
 
         let id = mgr.create_goal("Reflect me", "", 0, None).await.unwrap();
-        mgr.set_reflection(&id, "The result was good.").await.unwrap();
+        mgr.set_reflection(&id, "The result was good.")
+            .await
+            .unwrap();
 
         let goal = mgr.get_goal(&id).await.unwrap();
         assert_eq!(goal.reflection.as_deref(), Some("The result was good."));

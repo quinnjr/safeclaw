@@ -8,7 +8,7 @@ use crate::agent::Agent;
 use crate::config::DiscordConfig;
 use crate::error::Result;
 
-use super::{split_message, MessagingBackend};
+use super::{MessagingBackend, split_message};
 
 // ---------------------------------------------------------------------------
 // MessagingBackend implementation
@@ -35,11 +35,11 @@ impl MessagingBackend for DiscordBackend {
     }
 
     async fn send_message(&self, channel: &str, text: &str) -> Result<()> {
-        let channel_id: u64 = channel
-            .parse()
-            .map_err(|_| crate::error::SafeAgentError::Messaging(
-                format!("invalid discord channel id: {channel}"),
-            ))?;
+        let channel_id: u64 = channel.parse().map_err(|_| {
+            crate::error::SafeAgentError::Messaging(format!(
+                "invalid discord channel id: {channel}"
+            ))
+        })?;
         let cid = ChannelId::new(channel_id);
 
         for chunk in split_message(text, self.max_message_length()) {
@@ -54,12 +54,14 @@ impl MessagingBackend for DiscordBackend {
     }
 
     async fn send_typing(&self, channel: &str) -> Result<()> {
-        let channel_id: u64 = channel
-            .parse()
-            .map_err(|_| crate::error::SafeAgentError::Messaging(
-                format!("invalid discord channel id: {channel}"),
-            ))?;
-        let _ = ChannelId::new(channel_id).broadcast_typing(&self.http).await;
+        let channel_id: u64 = channel.parse().map_err(|_| {
+            crate::error::SafeAgentError::Messaging(format!(
+                "invalid discord channel id: {channel}"
+            ))
+        })?;
+        let _ = ChannelId::new(channel_id)
+            .broadcast_typing(&self.http)
+            .await;
         Ok(())
     }
 
@@ -67,16 +69,12 @@ impl MessagingBackend for DiscordBackend {
         true
     }
 
-    async fn send_rich(
-        &self,
-        channel: &str,
-        content: &super::RichContent,
-    ) -> Result<()> {
-        let channel_id: u64 = channel
-            .parse()
-            .map_err(|_| crate::error::SafeAgentError::Messaging(
-                format!("invalid discord channel id: {channel}"),
-            ))?;
+    async fn send_rich(&self, channel: &str, content: &super::RichContent) -> Result<()> {
+        let channel_id: u64 = channel.parse().map_err(|_| {
+            crate::error::SafeAgentError::Messaging(format!(
+                "invalid discord channel id: {channel}"
+            ))
+        })?;
         let cid = ChannelId::new(channel_id);
 
         match content {
@@ -111,7 +109,8 @@ impl MessagingBackend for DiscordBackend {
                 })?;
             }
             other => {
-                self.send_message(channel, &other.to_text_fallback()).await?;
+                self.send_message(channel, &other.to_text_fallback())
+                    .await?;
             }
         }
         Ok(())
@@ -149,7 +148,10 @@ impl EventHandler for Handler {
         // Channel authorization: if allowed_channel_ids is non-empty, only
         // process messages from those channels.
         if !self.config.allowed_channel_ids.is_empty()
-            && !self.config.allowed_channel_ids.contains(&msg.channel_id.get())
+            && !self
+                .config
+                .allowed_channel_ids
+                .contains(&msg.channel_id.get())
         {
             return;
         }
@@ -160,7 +162,9 @@ impl EventHandler for Handler {
         if is_group {
             let bot_id = ctx.cache.current_user().id;
             let is_mentioned = msg.mentions.iter().any(|u| u.id == bot_id);
-            let is_reply_to_bot = msg.referenced_message.as_ref()
+            let is_reply_to_bot = msg
+                .referenced_message
+                .as_ref()
                 .map_or(false, |r| r.author.bot);
 
             if !is_mentioned && !is_reply_to_bot {
@@ -218,9 +222,7 @@ impl EventHandler for Handler {
                 }
                 Err(e) => {
                     error!("agent generation failed: {e}");
-                    let _ = channel_id
-                        .say(&http, format!("Error: {e}"))
-                        .await;
+                    let _ = channel_id.say(&http, format!("Error: {e}")).await;
                 }
             }
         });
@@ -241,18 +243,14 @@ pub async fn start(
     config: DiscordConfig,
     agent: Arc<Agent>,
 ) -> Result<tokio::sync::oneshot::Sender<()>> {
-    let token = crate::secrets::var("DISCORD_BOT_TOKEN").map_err(|_| {
-        crate::error::SafeAgentError::Config("DISCORD_BOT_TOKEN not set".into())
-    })?;
+    let token = crate::secrets::var("DISCORD_BOT_TOKEN")
+        .map_err(|_| crate::error::SafeAgentError::Config("DISCORD_BOT_TOKEN not set".into()))?;
 
     let intents = GatewayIntents::GUILD_MESSAGES
         | GatewayIntents::DIRECT_MESSAGES
         | GatewayIntents::MESSAGE_CONTENT;
 
-    let handler = Handler {
-        config,
-        agent,
-    };
+    let handler = Handler { config, agent };
 
     let mut client = Client::builder(&token, intents)
         .event_handler(handler)
@@ -289,5 +287,8 @@ pub async fn start(
 fn strip_discord_mention(text: &str, bot_id: &str) -> String {
     let mention = format!("<@{bot_id}>");
     let mention_nick = format!("<@!{bot_id}>");
-    text.replace(&mention, "").replace(&mention_nick, "").trim().to_string()
+    text.replace(&mention, "")
+        .replace(&mention_nick, "")
+        .trim()
+        .to_string()
 }

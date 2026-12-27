@@ -108,8 +108,7 @@ impl EpisodicMemory {
 
 fn map_episode(row: &rusqlite::Row) -> rusqlite::Result<Episode> {
     let actions_str: String = row.get(3)?;
-    let actions: Vec<EpisodeAction> =
-        serde_json::from_str(&actions_str).unwrap_or_default();
+    let actions: Vec<EpisodeAction> = serde_json::from_str(&actions_str).unwrap_or_default();
     Ok(Episode {
         id: row.get(0)?,
         trigger: row.get(1)?,
@@ -139,7 +138,13 @@ mod tests {
         }];
 
         let id = em
-            .record("user_message", "user asked to list files", &actions, "success", None)
+            .record(
+                "user_message",
+                "user asked to list files",
+                &actions,
+                "success",
+                None,
+            )
             .await
             .unwrap();
         assert!(id > 0);
@@ -156,9 +161,15 @@ mod tests {
         let db = test_db();
         let em = EpisodicMemory::new(db);
 
-        em.record("user_message", "deployed to production", &[], "success", None)
-            .await
-            .unwrap();
+        em.record(
+            "user_message",
+            "deployed to production",
+            &[],
+            "success",
+            None,
+        )
+        .await
+        .unwrap();
         em.record("cron_job", "ran backup", &[], "completed", None)
             .await
             .unwrap();

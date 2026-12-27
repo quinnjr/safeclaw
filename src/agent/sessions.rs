@@ -38,12 +38,9 @@ impl Agent {
         agent_id: &str,
         max_turns: usize,
     ) -> Result<String> {
-        let persona = super::personas::get_persona(
-            &self.ctx.db,
-            agent_id,
-            &self.config.core_personality,
-        )
-        .await;
+        let persona =
+            super::personas::get_persona(&self.ctx.db, agent_id, &self.config.core_personality)
+                .await;
 
         info!(
             session_id,
@@ -169,10 +166,7 @@ impl Agent {
     }
 
     /// Get session message history.
-    async fn get_session_messages(
-        &self,
-        session_id: &str,
-    ) -> Result<Vec<(String, String)>> {
+    async fn get_session_messages(&self, session_id: &str) -> Result<Vec<(String, String)>> {
         let db = self.ctx.db_read.lock().await;
         let mut stmt = db.prepare(
             "SELECT role, content FROM session_messages

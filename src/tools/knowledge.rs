@@ -54,17 +54,29 @@ impl Tool for KnowledgeGraphTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let action = params.get("action").and_then(|v| v.as_str()).unwrap_or_default();
+        let action = params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         let kg = KnowledgeGraph::new(ctx.db.clone(), ctx.db_read.clone());
 
         debug!(action, "knowledge graph action");
 
         match action {
             "add_node" => {
-                let label = params.get("label").and_then(|v| v.as_str()).unwrap_or_default();
-                let node_type = params.get("node_type").and_then(|v| v.as_str()).unwrap_or("");
+                let label = params
+                    .get("label")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let node_type = params
+                    .get("node_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 let content = params.get("content").and_then(|v| v.as_str()).unwrap_or("");
-                let confidence = params.get("confidence").and_then(|v| v.as_f64()).unwrap_or(1.0);
+                let confidence = params
+                    .get("confidence")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
 
                 if label.is_empty() {
                     return Ok(ToolOutput::error("label is required for add_node"));
@@ -77,13 +89,24 @@ impl Tool for KnowledgeGraphTool {
                 ))
             }
             "add_edge" => {
-                let source_id = params.get("source_id").and_then(|v| v.as_i64()).unwrap_or(0);
-                let target_id = params.get("target_id").and_then(|v| v.as_i64()).unwrap_or(0);
-                let relation = params.get("relation").and_then(|v| v.as_str()).unwrap_or_default();
+                let source_id = params
+                    .get("source_id")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
+                let target_id = params
+                    .get("target_id")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
+                let relation = params
+                    .get("relation")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 let weight = params.get("weight").and_then(|v| v.as_f64()).unwrap_or(1.0);
 
                 if source_id == 0 || target_id == 0 || relation.is_empty() {
-                    return Ok(ToolOutput::error("source_id, target_id, and relation are required"));
+                    return Ok(ToolOutput::error(
+                        "source_id, target_id, and relation are required",
+                    ));
                 }
 
                 let id = kg.add_edge(source_id, target_id, relation, weight).await?;
@@ -93,7 +116,10 @@ impl Tool for KnowledgeGraphTool {
                 ))
             }
             "search" => {
-                let query = params.get("query").and_then(|v| v.as_str()).unwrap_or_default();
+                let query = params
+                    .get("query")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
 
                 if query.is_empty() {
@@ -138,7 +164,10 @@ impl Tool for KnowledgeGraphTool {
             }
             "traverse" => {
                 let node_id = params.get("node_id").and_then(|v| v.as_i64()).unwrap_or(0);
-                let max_depth = params.get("max_depth").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
+                let max_depth = params
+                    .get("max_depth")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(3) as usize;
                 let relations: Vec<&str> = params
                     .get("relations")
                     .and_then(|v| v.as_array())
@@ -181,7 +210,9 @@ impl Tool for KnowledgeGraphTool {
                     return Ok(ToolOutput::error("node_id is required"));
                 }
                 kg.remove_node(node_id).await?;
-                Ok(ToolOutput::ok(format!("Removed node {node_id} and its edges")))
+                Ok(ToolOutput::ok(format!(
+                    "Removed node {node_id} and its edges"
+                )))
             }
             "remove_edge" => {
                 let edge_id = params.get("edge_id").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -193,7 +224,9 @@ impl Tool for KnowledgeGraphTool {
             }
             "stats" => {
                 let (nodes, edges) = kg.stats().await?;
-                Ok(ToolOutput::ok(format!("Knowledge graph: {nodes} nodes, {edges} edges")))
+                Ok(ToolOutput::ok(format!(
+                    "Knowledge graph: {nodes} nodes, {edges} edges"
+                )))
             }
             other => Ok(ToolOutput::error(format!("unknown action: {other}"))),
         }
@@ -246,10 +279,13 @@ mod tests {
     async fn add_node_missing_label() {
         let ctx = test_ctx();
         let tool = KnowledgeGraphTool::new();
-        let result = tool.execute(
-            serde_json::json!({"action": "add_node", "node_type": "t"}),
-            &ctx,
-        ).await.unwrap();
+        let result = tool
+            .execute(
+                serde_json::json!({"action": "add_node", "node_type": "t"}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(!result.success);
         assert!(result.output.contains("label is required"));
     }
@@ -273,10 +309,13 @@ mod tests {
     async fn add_edge_missing_fields() {
         let ctx = test_ctx();
         let tool = KnowledgeGraphTool::new();
-        let result = tool.execute(
-            serde_json::json!({"action": "add_edge", "source_id": 1}),
-            &ctx,
-        ).await.unwrap();
+        let result = tool
+            .execute(
+                serde_json::json!({"action": "add_edge", "source_id": 1}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(!result.success);
     }
 
@@ -285,11 +324,16 @@ mod tests {
         let ctx = test_ctx();
         let tool = KnowledgeGraphTool::new();
         let kg = KnowledgeGraph::new(ctx.db.clone(), ctx.db_read.clone());
-        kg.add_node("Quick brown fox", "animal", "The fox jumps", 1.0).await.unwrap();
-        let result = tool.execute(
-            serde_json::json!({"action": "search", "query": "brown fox"}),
-            &ctx,
-        ).await.unwrap();
+        kg.add_node("Quick brown fox", "animal", "The fox jumps", 1.0)
+            .await
+            .unwrap();
+        let result = tool
+            .execute(
+                serde_json::json!({"action": "search", "query": "brown fox"}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("fox"));
     }
@@ -298,10 +342,10 @@ mod tests {
     async fn search_empty_query() {
         let ctx = test_ctx();
         let tool = KnowledgeGraphTool::new();
-        let result = tool.execute(
-            serde_json::json!({"action": "search", "query": ""}),
-            &ctx,
-        ).await.unwrap();
+        let result = tool
+            .execute(serde_json::json!({"action": "search", "query": ""}), &ctx)
+            .await
+            .unwrap();
         assert!(!result.success);
     }
 
@@ -313,10 +357,13 @@ mod tests {
         let a = kg.add_node("X", "t", "", 1.0).await.unwrap();
         let b = kg.add_node("Y", "t", "", 1.0).await.unwrap();
         kg.add_edge(a, b, "links", 1.0).await.unwrap();
-        let result = tool.execute(
-            serde_json::json!({"action": "neighbors", "node_id": a}),
-            &ctx,
-        ).await.unwrap();
+        let result = tool
+            .execute(
+                serde_json::json!({"action": "neighbors", "node_id": a}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("Y"));
     }
@@ -325,10 +372,10 @@ mod tests {
     async fn neighbors_missing_node_id() {
         let ctx = test_ctx();
         let tool = KnowledgeGraphTool::new();
-        let result = tool.execute(
-            serde_json::json!({"action": "neighbors"}),
-            &ctx,
-        ).await.unwrap();
+        let result = tool
+            .execute(serde_json::json!({"action": "neighbors"}), &ctx)
+            .await
+            .unwrap();
         assert!(!result.success);
     }
 
@@ -336,10 +383,10 @@ mod tests {
     async fn stats_action() {
         let ctx = test_ctx();
         let tool = KnowledgeGraphTool::new();
-        let result = tool.execute(
-            serde_json::json!({"action": "stats"}),
-            &ctx,
-        ).await.unwrap();
+        let result = tool
+            .execute(serde_json::json!({"action": "stats"}), &ctx)
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("0 nodes"));
     }
@@ -348,10 +395,10 @@ mod tests {
     async fn unknown_action() {
         let ctx = test_ctx();
         let tool = KnowledgeGraphTool::new();
-        let result = tool.execute(
-            serde_json::json!({"action": "foobar"}),
-            &ctx,
-        ).await.unwrap();
+        let result = tool
+            .execute(serde_json::json!({"action": "foobar"}), &ctx)
+            .await
+            .unwrap();
         assert!(!result.success);
         assert!(result.output.contains("unknown action"));
     }
@@ -362,6 +409,11 @@ mod tests {
         assert_eq!(tool.name(), "knowledge_graph");
         assert!(!tool.description().is_empty());
         let schema = tool.parameters_schema();
-        assert!(schema["required"].as_array().unwrap().contains(&serde_json::json!("action")));
+        assert!(
+            schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("action"))
+        );
     }
 }

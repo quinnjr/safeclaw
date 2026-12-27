@@ -259,9 +259,7 @@ fn build_webhook_prompt(
         format!("Scoped skills: {scopes}")
     };
 
-    let event_line = event
-        .map(|e| format!("Event: {e}\n"))
-        .unwrap_or_default();
+    let event_line = event.map(|e| format!("Event: {e}\n")).unwrap_or_default();
 
     format!(
         "[Webhook received]\n\

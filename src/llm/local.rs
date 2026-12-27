@@ -24,8 +24,8 @@ pub struct LocalEngine {
 
 impl LocalEngine {
     pub fn new(config: &Config) -> Result<Self> {
-        let model_path = std::env::var("MODEL_PATH")
-            .unwrap_or_else(|_| config.llm.model_path.clone());
+        let model_path =
+            std::env::var("MODEL_PATH").unwrap_or_else(|_| config.llm.model_path.clone());
 
         if model_path.is_empty() {
             return Err(SafeAgentError::Config(
@@ -53,9 +53,8 @@ impl LocalEngine {
             "loading local GGUF model"
         );
 
-        let engine = Engine::load(engine_config).map_err(|e| {
-            SafeAgentError::Llm(format!("failed to load GGUF model: {e}"))
-        })?;
+        let engine = Engine::load(engine_config)
+            .map_err(|e| SafeAgentError::Llm(format!("failed to load GGUF model: {e}")))?;
 
         let base_system_prompt = prompts::system_prompt(
             &config.core_personality,
@@ -96,12 +95,12 @@ impl LocalEngine {
         let msg = ctx.message.to_string();
 
         let response = tokio::task::spawn_blocking(move || {
-            let mut engine = chat.lock().map_err(|e| {
-                SafeAgentError::Llm(format!("chat engine lock poisoned: {e}"))
-            })?;
-            engine.chat(&msg).map_err(|e| {
-                SafeAgentError::Llm(format!("local inference failed: {e}"))
-            })
+            let mut engine = chat
+                .lock()
+                .map_err(|e| SafeAgentError::Llm(format!("chat engine lock poisoned: {e}")))?;
+            engine
+                .chat(&msg)
+                .map_err(|e| SafeAgentError::Llm(format!("local inference failed: {e}")))
         })
         .await
         .map_err(|e| SafeAgentError::Llm(format!("blocking task join error: {e}")))??;

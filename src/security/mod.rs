@@ -32,9 +32,9 @@ pub struct SandboxedFs {
 impl SandboxedFs {
     pub fn new(root: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&root)?;
-        let root = root
-            .canonicalize()
-            .map_err(|e| SafeAgentError::SandboxViolation(format!("cannot canonicalize root: {e}")))?;
+        let root = root.canonicalize().map_err(|e| {
+            SafeAgentError::SandboxViolation(format!("cannot canonicalize root: {e}"))
+        })?;
         Ok(Self { root })
     }
 
@@ -103,7 +103,6 @@ impl SandboxedFs {
         let path = self.resolve(std::path::Path::new(relative))?;
         Ok(std::fs::read(path)?)
     }
-
 }
 
 // ===========================================================================
@@ -180,7 +179,6 @@ impl PathJail {
 
         None
     }
-
 }
 
 // ===========================================================================
@@ -237,9 +235,7 @@ pub fn validate_url(url: &str) -> std::result::Result<Url, String> {
     // Block access to the dashboard port
     if let Some(host) = parsed.host_str() {
         let host_lower = host.to_lowercase();
-        if (host_lower == "localhost" || host_lower == "127.0.0.1")
-            && parsed.port() == Some(3031)
-        {
+        if (host_lower == "localhost" || host_lower == "127.0.0.1") && parsed.port() == Some(3031) {
             return Err("blocked: cannot access dashboard from extensions".into());
         }
     }
@@ -248,12 +244,8 @@ pub fn validate_url(url: &str) -> std::result::Result<Url, String> {
 }
 
 fn is_private_ipv4(ip: std::net::Ipv4Addr) -> bool {
-    ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || ip.is_unspecified()
+    ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
 }
-
 
 // ===========================================================================
 // SQL guard — restrict dangerous SQL from Rhai extensions
@@ -408,8 +400,8 @@ pub struct ProcessLimits {
 impl Default for ProcessLimits {
     fn default() -> Self {
         Self {
-            max_memory_bytes: 2 * 1024 * 1024 * 1024,   // 2 GiB
-            max_file_size_bytes: 256 * 1024 * 1024,      // 256 MiB
+            max_memory_bytes: 2 * 1024 * 1024 * 1024, // 2 GiB
+            max_file_size_bytes: 256 * 1024 * 1024,   // 256 MiB
             max_open_files: 256,
             max_cpu_secs: 300,
             max_processes: 64,
@@ -421,8 +413,8 @@ impl ProcessLimits {
     /// Restrictive limits for skill processes.
     pub fn skill() -> Self {
         Self {
-            max_memory_bytes: 1024 * 1024 * 1024,        // 1 GiB
-            max_file_size_bytes: 128 * 1024 * 1024,       // 128 MiB
+            max_memory_bytes: 1024 * 1024 * 1024,   // 1 GiB
+            max_file_size_bytes: 128 * 1024 * 1024, // 128 MiB
             max_open_files: 128,
             max_cpu_secs: 600,
             max_processes: 32,
@@ -487,8 +479,8 @@ pub fn drop_capabilities() -> std::result::Result<(), String> {
 #[cfg(target_os = "linux")]
 pub fn apply_landlock(data_dir: &Path, config_dir: &Path) -> std::result::Result<(), String> {
     use landlock::{
-        Access, AccessFs, BitFlags, PathBeneath, PathFd, Ruleset, RulesetAttr,
-        RulesetCreatedAttr, RulesetStatus, ABI,
+        ABI, Access, AccessFs, BitFlags, PathBeneath, PathFd, Ruleset, RulesetAttr,
+        RulesetCreatedAttr, RulesetStatus,
     };
 
     let abi = ABI::V3;
@@ -536,7 +528,11 @@ pub fn apply_landlock(data_dir: &Path, config_dir: &Path) -> std::result::Result
 
     // Read-only system paths (no execute needed).
     let ro_paths = [
-        "/etc", "/proc/self", "/dev/null", "/dev/zero", "/dev/urandom",
+        "/etc",
+        "/proc/self",
+        "/dev/null",
+        "/dev/zero",
+        "/dev/urandom",
     ];
     for p in &ro_paths {
         if Path::new(p).exists() {
@@ -690,7 +686,10 @@ mod tests {
 
         let sandbox = SandboxedFs::new(tmp.clone()).unwrap();
         let root = sandbox.root();
-        assert!(root.ends_with("test_sandboxed_fs") || root.canonicalize().unwrap().ends_with("test_sandboxed_fs"));
+        assert!(
+            root.ends_with("test_sandboxed_fs")
+                || root.canonicalize().unwrap().ends_with("test_sandboxed_fs")
+        );
 
         std::fs::remove_dir_all(&tmp).ok();
     }
@@ -708,7 +707,9 @@ mod tests {
 
         let subdir = tmp.join("subdir");
         std::fs::create_dir_all(&subdir).unwrap();
-        let p2 = sandbox.resolve(std::path::Path::new("subdir/file.txt")).unwrap();
+        let p2 = sandbox
+            .resolve(std::path::Path::new("subdir/file.txt"))
+            .unwrap();
         let p2_str = p2.to_string_lossy();
         assert!(p2_str.contains("subdir") && p2_str.contains("file.txt"));
 
@@ -722,8 +723,16 @@ mod tests {
 
         let sandbox = SandboxedFs::new(tmp.clone()).unwrap();
 
-        assert!(sandbox.resolve(std::path::Path::new("../etc/passwd")).is_err());
-        assert!(sandbox.resolve(std::path::Path::new("subdir/../../etc/passwd")).is_err());
+        assert!(
+            sandbox
+                .resolve(std::path::Path::new("../etc/passwd"))
+                .is_err()
+        );
+        assert!(
+            sandbox
+                .resolve(std::path::Path::new("subdir/../../etc/passwd"))
+                .is_err()
+        );
         assert!(sandbox.resolve(std::path::Path::new("..")).is_err());
         assert!(sandbox.resolve(std::path::Path::new("a/../..")).is_err());
 
@@ -751,8 +760,8 @@ mod tests {
     #[test]
     fn test_process_limits_default() {
         let limits = ProcessLimits::default();
-        assert_eq!(limits.max_memory_bytes, 2 * 1024 * 1024 * 1024);   // 2 GiB
-        assert_eq!(limits.max_file_size_bytes, 256 * 1024 * 1024);    // 256 MiB
+        assert_eq!(limits.max_memory_bytes, 2 * 1024 * 1024 * 1024); // 2 GiB
+        assert_eq!(limits.max_file_size_bytes, 256 * 1024 * 1024); // 256 MiB
         assert_eq!(limits.max_open_files, 256);
         assert_eq!(limits.max_cpu_secs, 300);
         assert_eq!(limits.max_processes, 64);
@@ -761,8 +770,8 @@ mod tests {
     #[test]
     fn test_process_limits_skill() {
         let limits = ProcessLimits::skill();
-        assert_eq!(limits.max_memory_bytes, 1024 * 1024 * 1024);       // 1 GiB
-        assert_eq!(limits.max_file_size_bytes, 128 * 1024 * 1024);     // 128 MiB
+        assert_eq!(limits.max_memory_bytes, 1024 * 1024 * 1024); // 1 GiB
+        assert_eq!(limits.max_file_size_bytes, 128 * 1024 * 1024); // 128 MiB
         assert_eq!(limits.max_open_files, 128);
         assert_eq!(limits.max_cpu_secs, 600);
         assert_eq!(limits.max_processes, 32);

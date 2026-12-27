@@ -12,7 +12,7 @@ pub mod webhook;
 use std::sync::Arc;
 
 use rusqlite::Connection;
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 use tracing::info;
 
 use crate::agent::Agent;
@@ -33,7 +33,15 @@ pub async fn serve(
     trash: Arc<TrashManager>,
     installer: BinaryInstaller,
 ) -> Result<()> {
-    let app = routes::build(agent, config.clone(), db, db_read, messaging, trash, installer)?;
+    let app = routes::build(
+        agent,
+        config.clone(),
+        db,
+        db_read,
+        messaging,
+        trash,
+        installer,
+    )?;
 
     // If ACME TLS is configured, serve over HTTPS using rustls-acme.
     // Otherwise fall back to plain HTTP on the dashboard_bind address.

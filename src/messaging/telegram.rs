@@ -11,8 +11,8 @@ use crate::agent::Agent;
 use crate::config::TelegramConfig;
 use crate::error::Result;
 
-use super::commands::{handle_bot_command, CommandPrefix, CommandResult};
-use super::{split_message, MessagingBackend};
+use super::commands::{CommandPrefix, CommandResult, handle_bot_command};
+use super::{MessagingBackend, split_message};
 
 // ---------------------------------------------------------------------------
 // MessagingBackend implementation
@@ -43,11 +43,9 @@ impl MessagingBackend for TelegramBackend {
     }
 
     async fn send_message(&self, channel: &str, text: &str) -> Result<()> {
-        let chat_id: i64 = channel
-            .parse()
-            .map_err(|_| crate::error::SafeAgentError::Messaging(
-                format!("invalid telegram chat id: {channel}"),
-            ))?;
+        let chat_id: i64 = channel.parse().map_err(|_| {
+            crate::error::SafeAgentError::Messaging(format!("invalid telegram chat id: {channel}"))
+        })?;
         let cid = ChatId(chat_id);
 
         for chunk in split_message(text, self.max_message_length()) {
@@ -62,12 +60,13 @@ impl MessagingBackend for TelegramBackend {
     }
 
     async fn send_typing(&self, channel: &str) -> Result<()> {
-        let chat_id: i64 = channel
-            .parse()
-            .map_err(|_| crate::error::SafeAgentError::Messaging(
-                format!("invalid telegram chat id: {channel}"),
-            ))?;
-        let _ = self.bot.send_chat_action(ChatId(chat_id), ChatAction::Typing).await;
+        let chat_id: i64 = channel.parse().map_err(|_| {
+            crate::error::SafeAgentError::Messaging(format!("invalid telegram chat id: {channel}"))
+        })?;
+        let _ = self
+            .bot
+            .send_chat_action(ChatId(chat_id), ChatAction::Typing)
+            .await;
         Ok(())
     }
 
@@ -78,11 +77,9 @@ impl MessagingBackend for TelegramBackend {
     async fn send_rich(&self, channel: &str, content: &super::RichContent) -> Result<()> {
         use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup, ReplyMarkup};
 
-        let chat_id: i64 = channel
-            .parse()
-            .map_err(|_| crate::error::SafeAgentError::Messaging(
-                format!("invalid telegram chat id: {channel}"),
-            ))?;
+        let chat_id: i64 = channel.parse().map_err(|_| {
+            crate::error::SafeAgentError::Messaging(format!("invalid telegram chat id: {channel}"))
+        })?;
         let cid = ChatId(chat_id);
 
         match content {
@@ -105,7 +102,8 @@ impl MessagingBackend for TelegramBackend {
             } => {
                 let file = InputFile::url(url.parse().map_err(|_| {
                     crate::error::SafeAgentError::Messaging(format!("invalid file url: {url}"))
-                })?).file_name(filename.clone());
+                })?)
+                .file_name(filename.clone());
                 let mut req = self.bot.send_document(cid, file);
                 if let Some(c) = caption {
                     req = req.caption(c);
@@ -119,12 +117,12 @@ impl MessagingBackend for TelegramBackend {
                     .iter()
                     .map(|b| {
                         vec![match b.style {
-                            super::rich::ButtonStyle::Link => {
-                                InlineKeyboardButton::url(
-                                    b.label.clone(),
-                                    b.data.parse().unwrap_or_else(|_| "https://example.com".parse().unwrap()),
-                                )
-                            }
+                            super::rich::ButtonStyle::Link => InlineKeyboardButton::url(
+                                b.label.clone(),
+                                b.data
+                                    .parse()
+                                    .unwrap_or_else(|_| "https://example.com".parse().unwrap()),
+                            ),
                             _ => InlineKeyboardButton::callback(b.label.clone(), b.data.clone()),
                         }]
                     })
@@ -216,9 +214,7 @@ pub async fn start(
             let state_clone = state.clone();
             let bot_inner = bot.clone();
 
-            let handler = dptree::entry().branch(
-                Update::filter_message().endpoint(handle_message),
-            );
+            let handler = dptree::entry().branch(Update::filter_message().endpoint(handle_message));
 
             let mut dispatcher = Dispatcher::builder(bot_inner, handler)
                 .dependencies(dptree::deps![state_clone])
@@ -252,11 +248,7 @@ pub async fn start(
 // Message handler
 // ---------------------------------------------------------------------------
 
-async fn handle_message(
-    bot: Bot,
-    msg: Message,
-    state: TelegramState,
-) -> ResponseResult<()> {
+async fn handle_message(bot: Bot, msg: Message, state: TelegramState) -> ResponseResult<()> {
     let chat_id = msg.chat.id.0;
     info!(chat_id, "telegram message received");
 
@@ -275,7 +267,11 @@ async fn handle_message(
     // Look up user by Telegram user ID for multi-user routing
     let telegram_user_id = msg.from.as_ref().map(|u| u.id.0 as i64);
     let user_ctx = if let Some(tg_uid) = telegram_user_id {
-        state.agent.user_manager.get_by_telegram_id(tg_uid).await
+        state
+            .agent
+            .user_manager
+            .get_by_telegram_id(tg_uid)
+            .await
             .map(|u| crate::users::UserContext::from_user(&u, "telegram"))
     } else {
         None
@@ -309,7 +305,9 @@ async fn handle_message(
                     }
                     Err(e) => {
                         warn!(err = %e, "failed to download telegram photo");
-                        format!("[User tried to send a photo but download failed: {e}]\nCaption: {caption}")
+                        format!(
+                            "[User tried to send a photo but download failed: {e}]\nCaption: {caption}"
+                        )
                     }
                 };
 
@@ -332,7 +330,8 @@ async fn handle_message(
             let user_text = match download_telegram_file(&bot, &file_id).await {
                 Ok((_bytes, _ext)) => {
                     "[User sent a voice message. Use the 'transcribe' tool to convert it \
-                     to text, then respond to the transcribed content.]".to_string()
+                     to text, then respond to the transcribed content.]"
+                        .to_string()
                 }
                 Err(e) => {
                     warn!(err = %e, "failed to download telegram voice");
@@ -347,8 +346,14 @@ async fn handle_message(
 
     // --- Document messages ---
     if let Some(document) = msg.document() {
-        let caption = msg.caption().unwrap_or("Extract and summarize this document.").to_string();
-        let file_name = document.file_name.clone().unwrap_or_else(|| "document".to_string());
+        let caption = msg
+            .caption()
+            .unwrap_or("Extract and summarize this document.")
+            .to_string();
+        let file_name = document
+            .file_name
+            .clone()
+            .unwrap_or_else(|| "document".to_string());
         info!(chat_id, file_name = %file_name, "telegram document received");
         let _ = bot.send_chat_action(msg.chat.id, ChatAction::Typing).await;
 
@@ -390,12 +395,11 @@ async fn handle_message(
         CommandResult::NotACommand => {
             let is_group = !msg.chat.is_private();
             if is_group {
-                let bot_username = bot.get_me().await.ok()
-                    .and_then(|me| me.username.clone());
+                let bot_username = bot.get_me().await.ok().and_then(|me| me.username.clone());
 
-                let is_mentioned = bot_username.as_ref().map_or(false, |name| {
-                    text.contains(&format!("@{name}"))
-                });
+                let is_mentioned = bot_username
+                    .as_ref()
+                    .map_or(false, |name| text.contains(&format!("@{name}")));
                 let is_reply_to_bot = msg.reply_to_message().map_or(false, |reply| {
                     reply.from.as_ref().map_or(false, |u| u.is_bot)
                 });
@@ -405,9 +409,7 @@ async fn handle_message(
                 }
             }
 
-            let _ = bot
-                .send_chat_action(msg.chat.id, ChatAction::Typing)
-                .await;
+            let _ = bot.send_chat_action(msg.chat.id, ChatAction::Typing).await;
 
             let agent = state.agent.clone();
             let chat = msg.chat.id;
@@ -461,9 +463,7 @@ async fn send_agent_reply(
         }
         Err(e) => {
             error!("agent generation failed: {e}");
-            let _ = bot
-                .send_message(chat, format!("⚠️ Error: {e}"))
-                .await;
+            let _ = bot.send_message(chat, format!("⚠️ Error: {e}")).await;
         }
     }
 }
@@ -483,12 +483,7 @@ async fn download_telegram_file(
         file.path
     );
 
-    let ext = file
-        .path
-        .rsplit('.')
-        .next()
-        .unwrap_or("bin")
-        .to_string();
+    let ext = file.path.rsplit('.').next().unwrap_or("bin").to_string();
 
     let bytes = reqwest::get(&url)
         .await
@@ -516,4 +511,3 @@ fn strip_mention_text(text: &str) -> String {
     }
     text.to_string()
 }
-

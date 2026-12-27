@@ -132,10 +132,7 @@ mod tests {
                 },
             ],
         };
-        assert_eq!(
-            rich.to_text_fallback(),
-            "Choose one\n\nOptions: Yes | No"
-        );
+        assert_eq!(rich.to_text_fallback(), "Choose one\n\nOptions: Yes | No");
     }
 
     #[test]

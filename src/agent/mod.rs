@@ -6,19 +6,22 @@ pub mod sessions;
 pub mod tick;
 pub mod tool_parse;
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::Connection;
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 use tracing::{debug, error, info, warn};
 
 use crate::approval::ApprovalQueue;
 use crate::config::Config;
+use crate::crypto::FieldEncryptor;
 use crate::error::Result;
+use crate::federation::FederationManager;
 use crate::llm::LlmEngine;
 use crate::memory::MemoryManager;
 use crate::messaging::MessagingManager;
+use crate::security::SandboxedFs;
 use crate::security::audit::AuditLogger;
 use crate::security::capabilities::CapabilityChecker;
 use crate::security::cost_tracker::CostTracker;
@@ -29,9 +32,6 @@ use crate::skills::{PluginRegistry, PromptSkill, SkillManager};
 use crate::tools::{ToolContext, ToolRegistry};
 use crate::trash::TrashManager;
 use crate::tunnel::TunnelUrl;
-use crate::federation::FederationManager;
-use crate::security::SandboxedFs;
-use crate::crypto::FieldEncryptor;
 use crate::users::{UserContext, UserManager};
 
 pub struct Agent {
@@ -80,7 +80,8 @@ impl Agent {
         encryptor: Arc<FieldEncryptor>,
     ) -> Result<Self> {
         // Initialize memory (with optional embedding engine)
-        let mut memory = MemoryManager::new(db.clone(), db_read.clone(), config.conversation_window);
+        let mut memory =
+            MemoryManager::new(db.clone(), db_read.clone(), config.conversation_window);
         memory.init(&config.core_personality).await?;
 
         let embed_host = if config.memory.embedding_host.is_empty() {
@@ -209,11 +210,8 @@ impl Agent {
         let user_manager = UserManager::new(db.clone(), encryptor);
 
         // Cache auto_approve tools as HashSet for O(1) lookup per message
-        let auto_approve: std::collections::HashSet<String> = config
-            .auto_approve_tools
-            .iter()
-            .cloned()
-            .collect();
+        let auto_approve: std::collections::HashSet<String> =
+            config.auto_approve_tools.iter().cloned().collect();
 
         Ok(Self {
             config,
@@ -244,7 +242,10 @@ impl Agent {
     pub async fn run(&self, mut shutdown: broadcast::Receiver<()>) {
         let tick_interval = tokio::time::Duration::from_secs(self.config.tick_interval_secs);
 
-        info!(interval_secs = self.config.tick_interval_secs, "agent loop starting");
+        info!(
+            interval_secs = self.config.tick_interval_secs,
+            "agent loop starting"
+        );
 
         // Initial skill reconciliation on startup
         {
@@ -304,13 +305,18 @@ impl Agent {
     /// Handle a message with an explicit user context (multi-user mode).
     /// If `user_ctx` is None, the message is treated as coming from the
     /// default/system user (backward-compatible single-user mode).
-    pub async fn handle_message_as(&self, user_message: &str, user_ctx: Option<&UserContext>) -> Result<String> {
+    pub async fn handle_message_as(
+        &self,
+        user_message: &str,
+        user_ctx: Option<&UserContext>,
+    ) -> Result<String> {
         // Permission check: viewers cannot send messages
         if let Some(ctx) = user_ctx {
             if !ctx.role.can_chat() {
-                return Err(crate::error::SafeAgentError::PermissionDenied(
-                    format!("user '{}' (role: {}) is not allowed to send messages", ctx.username, ctx.role),
-                ));
+                return Err(crate::error::SafeAgentError::PermissionDenied(format!(
+                    "user '{}' (role: {}) is not allowed to send messages",
+                    ctx.username, ctx.role
+                )));
             }
             // Update last_seen_at
             self.user_manager.touch(&ctx.user_id).await;
@@ -332,10 +338,11 @@ impl Agent {
 
         // Resolve which prompt skills to inject for this user message.
         // Skills without triggers are always-on; others match by phrase.
-        let active_skills: Vec<PromptSkill> = crate::skills::resolve_skills(&self.prompt_skills, user_message)
-            .into_iter()
-            .cloned()
-            .collect();
+        let active_skills: Vec<PromptSkill> =
+            crate::skills::resolve_skills(&self.prompt_skills, user_message)
+                .into_iter()
+                .cloned()
+                .collect();
 
         for turn in 0..max_turns {
             debug!(turn, "tool-call loop iteration");
@@ -389,11 +396,10 @@ impl Agent {
                 // --- Security gate: blocked tools / capability check ---
                 if self.capability_checker.is_blocked(&call.tool) {
                     let msg = format!("tool '{}' is blocked by security policy", call.tool);
-                    self.audit.log_permission_denied(&call.tool, &msg, "agent").await;
-                    tool_results.push(format!(
-                        "[Tool result: {} (blocked)]\n{}",
-                        call.tool, msg
-                    ));
+                    self.audit
+                        .log_permission_denied(&call.tool, &msg, "agent")
+                        .await;
+                    tool_results.push(format!("[Tool result: {} (blocked)]\n{}", call.tool, msg));
                     self.emit_event(serde_json::json!({
                         "type": "tool_blocked",
                         "tool": call.tool,
@@ -403,9 +409,14 @@ impl Agent {
                     continue;
                 }
 
-                if let Err(e) = self.capability_checker.check_or_error(&call.tool, &call.params) {
+                if let Err(e) = self
+                    .capability_checker
+                    .check_or_error(&call.tool, &call.params)
+                {
                     let msg = e.to_string();
-                    self.audit.log_permission_denied(&call.tool, &msg, "agent").await;
+                    self.audit
+                        .log_permission_denied(&call.tool, &msg, "agent")
+                        .await;
                     tool_results.push(format!(
                         "[Tool result: {} (capability denied)]\n{}",
                         call.tool, msg
@@ -433,12 +444,17 @@ impl Agent {
                     // --- Security gate: 2FA for dangerous auto-approved tools ---
                     if self.twofa.requires_2fa(&call.tool) {
                         use crate::security::twofa::TwoFactorVerdict;
-                        match self.twofa.check(&call.tool, &call.params, &call.reasoning, "agent") {
+                        match self
+                            .twofa
+                            .check(&call.tool, &call.params, &call.reasoning, "agent")
+                        {
                             TwoFactorVerdict::NotRequired => {
                                 // Should not happen since we checked requires_2fa above
                             }
                             TwoFactorVerdict::ChallengeCreated(id) => {
-                                self.audit.log_2fa(&call.tool, "challenge_created", "agent").await;
+                                self.audit
+                                    .log_2fa(&call.tool, "challenge_created", "agent")
+                                    .await;
                                 pending_approvals.push(format!(
                                     "{} (2FA required, challenge {}): {}",
                                     call.tool, id, call.reasoning
@@ -479,10 +495,17 @@ impl Agent {
                             let preview = truncate_preview(&output.output, 200);
 
                             // Audit trail
-                            self.audit.log_tool_call(
-                                &call.tool, &call.params, &preview, output.success,
-                                "agent", &call.reasoning, user_message,
-                            ).await;
+                            self.audit
+                                .log_tool_call(
+                                    &call.tool,
+                                    &call.params,
+                                    &preview,
+                                    output.success,
+                                    "agent",
+                                    &call.reasoning,
+                                    user_message,
+                                )
+                                .await;
 
                             tool_results.push(format!(
                                 "[Tool result: {} ({})]\n{}",
@@ -507,15 +530,20 @@ impl Agent {
                         Err(e) => {
                             let err_str = e.to_string();
                             let preview = truncate_preview(&err_str, 200);
-                            self.audit.log_tool_call(
-                                &call.tool, &call.params, &preview, false,
-                                "agent", &call.reasoning, user_message,
-                            ).await;
+                            self.audit
+                                .log_tool_call(
+                                    &call.tool,
+                                    &call.params,
+                                    &preview,
+                                    false,
+                                    "agent",
+                                    &call.reasoning,
+                                    user_message,
+                                )
+                                .await;
 
-                            tool_results.push(format!(
-                                "[Tool result: {} (error)]\n{}",
-                                call.tool, err_str
-                            ));
+                            tool_results
+                                .push(format!("[Tool result: {} (error)]\n{}", call.tool, err_str));
                             warn!(tool = %call.tool, err = %err_str, "auto-executed tool call failed");
 
                             // Emit "tool_result" event with error
@@ -541,12 +569,12 @@ impl Agent {
                         .await
                     {
                         Ok(id) => {
-                            self.audit.log_approval(&call.tool, "propose", &call.reasoning, "agent").await;
+                            self.audit
+                                .log_approval(&call.tool, "propose", &call.reasoning, "agent")
+                                .await;
                             info!(tool = %call.tool, id = %id, "proposed tool call for approval");
-                            pending_approvals.push(format!(
-                                "{} ({}): {}",
-                                call.tool, id, call.reasoning
-                            ));
+                            pending_approvals
+                                .push(format!("{} ({}): {}", call.tool, id, call.reasoning));
 
                             // Emit "approval_needed" event
                             self.emit_event(serde_json::json!({
@@ -623,17 +651,26 @@ impl Agent {
         // PII detection: scan the final response before sending
         let pii_detections = self.pii_scanner.scan(&final_text);
         if !pii_detections.is_empty() {
-            let categories: Vec<String> = pii_detections.iter().map(|d| d.category.to_string()).collect();
+            let categories: Vec<String> = pii_detections
+                .iter()
+                .map(|d| d.category.to_string())
+                .collect();
             warn!(
                 count = pii_detections.len(),
                 categories = %categories.join(", "),
                 "PII detected in LLM response — flagging"
             );
-            self.audit.log_pii_detected(
-                &format!("{} sensitive item(s): {}", pii_detections.len(), categories.join(", ")),
-                "flag",
-                "agent",
-            ).await;
+            self.audit
+                .log_pii_detected(
+                    &format!(
+                        "{} sensitive item(s): {}",
+                        pii_detections.len(),
+                        categories.join(", ")
+                    ),
+                    "flag",
+                    "agent",
+                )
+                .await;
 
             // Prepend a warning to the response
             final_text = format!(
@@ -671,13 +708,12 @@ impl Agent {
         // - Run LLM extraction pipeline (if auto_extract is enabled)
         {
             let episode_summary = truncate_preview(&context, 200);
-            if let Err(e) = self.memory.episodic.record(
-                "user_message",
-                &episode_summary,
-                &[],
-                "completed",
-                user_id,
-            ).await {
+            if let Err(e) = self
+                .memory
+                .episodic
+                .record("user_message", &episode_summary, &[], "completed", user_id)
+                .await
+            {
                 warn!(err = %e, "failed to record episode");
             }
         }
@@ -691,10 +727,10 @@ impl Agent {
                 &[],
             );
             // Timeout prevents a slow LLM from blocking indefinitely
-            if tokio::time::timeout(
-                std::time::Duration::from_secs(30),
-                extraction_fut,
-            ).await.is_err() {
+            if tokio::time::timeout(std::time::Duration::from_secs(30), extraction_fut)
+                .await
+                .is_err()
+            {
                 warn!("memory extraction timed out (30s)");
             }
         }

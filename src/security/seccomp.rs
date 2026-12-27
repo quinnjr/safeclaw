@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::convert::TryInto;
 
-use seccompiler::{SeccompAction, SeccompFilter, BpfProgram};
+use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
 use tracing::info;
 
 pub fn apply_seccomp() -> std::result::Result<(), String> {
@@ -29,10 +29,8 @@ pub fn apply_seccomp() -> std::result::Result<(), String> {
         libc::SYS_lookup_dcookie,
     ];
 
-    let rules: BTreeMap<i64, Vec<seccompiler::SeccompRule>> = blocked
-        .iter()
-        .map(|&syscall| (syscall, vec![]))
-        .collect();
+    let rules: BTreeMap<i64, Vec<seccompiler::SeccompRule>> =
+        blocked.iter().map(|&syscall| (syscall, vec![])).collect();
 
     let arch = std::env::consts::ARCH
         .try_into()
@@ -48,8 +46,7 @@ pub fn apply_seccomp() -> std::result::Result<(), String> {
     .try_into()
     .map_err(|e| format!("seccomp compile: {e}"))?;
 
-    seccompiler::apply_filter_all_threads(&filter)
-        .map_err(|e| format!("seccomp apply: {e}"))?;
+    seccompiler::apply_filter_all_threads(&filter).map_err(|e| format!("seccomp apply: {e}"))?;
 
     info!("seccomp-bpf sandbox applied");
     Ok(())

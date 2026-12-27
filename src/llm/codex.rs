@@ -34,28 +34,23 @@ pub struct CodexEngine {
 
 impl CodexEngine {
     pub fn new(config: &Config) -> Result<Self> {
-        let codex_bin = std::env::var("CODEX_BIN")
-            .unwrap_or_else(|_| config.llm.codex_bin.clone());
+        let codex_bin = std::env::var("CODEX_BIN").unwrap_or_else(|_| config.llm.codex_bin.clone());
 
-        let model = std::env::var("CODEX_MODEL")
-            .ok()
-            .or_else(|| {
-                if config.llm.codex_model.is_empty() {
-                    None
-                } else {
-                    Some(config.llm.codex_model.clone())
-                }
-            });
+        let model = std::env::var("CODEX_MODEL").ok().or_else(|| {
+            if config.llm.codex_model.is_empty() {
+                None
+            } else {
+                Some(config.llm.codex_model.clone())
+            }
+        });
 
-        let profile = std::env::var("CODEX_PROFILE")
-            .ok()
-            .or_else(|| {
-                if config.llm.codex_profile.is_empty() {
-                    None
-                } else {
-                    Some(config.llm.codex_profile.clone())
-                }
-            });
+        let profile = std::env::var("CODEX_PROFILE").ok().or_else(|| {
+            if config.llm.codex_profile.is_empty() {
+                None
+            } else {
+                Some(config.llm.codex_profile.clone())
+            }
+        });
 
         let timeout_secs = config.llm.timeout_secs;
 
@@ -85,8 +80,10 @@ impl CodexEngine {
         let mut cmd = Command::new(&self.codex_bin);
 
         cmd.arg("exec")
-            .arg("--sandbox").arg("danger-full-access")
-            .arg("--ask-for-approval").arg("never")
+            .arg("--sandbox")
+            .arg("danger-full-access")
+            .arg("--ask-for-approval")
+            .arg("never")
             .arg("--skip-git-repo-check")
             .arg("--ephemeral");
 
@@ -107,11 +104,15 @@ impl CodexEngine {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let system_prompt = prompts::system_prompt(&self.personality, &self.agent_name, ctx.tools, Some(&self.timezone), Some(&self.locale), ctx.prompt_skills);
-        let prompt = format!(
-            "{}\n\n---\n\nThe user says: {}",
-            system_prompt, ctx.message
+        let system_prompt = prompts::system_prompt(
+            &self.personality,
+            &self.agent_name,
+            ctx.tools,
+            Some(&self.timezone),
+            Some(&self.locale),
+            ctx.prompt_skills,
         );
+        let prompt = format!("{}\n\n---\n\nThe user says: {}", system_prompt, ctx.message);
 
         debug!(
             model = ?self.model,
@@ -129,18 +130,19 @@ impl CodexEngine {
         // Write prompt to stdin then close it
         if let Some(mut stdin) = child.stdin.take() {
             use tokio::io::AsyncWriteExt;
-            stdin.write_all(prompt.as_bytes()).await.map_err(|e| {
-                SafeAgentError::Llm(format!("failed to write to codex stdin: {e}"))
-            })?;
+            stdin
+                .write_all(prompt.as_bytes())
+                .await
+                .map_err(|e| SafeAgentError::Llm(format!("failed to write to codex stdin: {e}")))?;
         }
 
         // Wait for the process to finish, with an optional timeout.
         let output = if self.timeout_secs > 0 {
             let timeout = Duration::from_secs(self.timeout_secs);
             match tokio::time::timeout(timeout, child.wait_with_output()).await {
-                Ok(result) => result.map_err(|e| {
-                    SafeAgentError::Llm(format!("codex CLI failed: {e}"))
-                })?,
+                Ok(result) => {
+                    result.map_err(|e| SafeAgentError::Llm(format!("codex CLI failed: {e}")))?
+                }
                 Err(_) => {
                     warn!(timeout_secs = self.timeout_secs, "codex CLI timed out");
                     return Err(SafeAgentError::Llm(format!(
@@ -150,9 +152,10 @@ impl CodexEngine {
                 }
             }
         } else {
-            child.wait_with_output().await.map_err(|e| {
-                SafeAgentError::Llm(format!("codex CLI failed: {e}"))
-            })?
+            child
+                .wait_with_output()
+                .await
+                .map_err(|e| SafeAgentError::Llm(format!("codex CLI failed: {e}")))?
         };
 
         if !output.status.success() {
@@ -169,9 +172,7 @@ impl CodexEngine {
             )));
         }
 
-        let response = String::from_utf8_lossy(&output.stdout)
-            .trim()
-            .to_string();
+        let response = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
         info!(response_len = response.len(), "codex CLI response received");
 

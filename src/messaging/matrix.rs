@@ -7,7 +7,7 @@ use crate::agent::Agent;
 use crate::config::MatrixConfig;
 use crate::error::{Result, SafeAgentError};
 
-use super::{split_message, MessagingBackend};
+use super::{MessagingBackend, split_message};
 
 /// Matrix messaging backend using the Client-Server API via reqwest.
 ///
@@ -33,11 +33,7 @@ impl MatrixBackend {
     }
 
     /// Login with username and password, returning a new MatrixBackend.
-    pub async fn login(
-        homeserver: &str,
-        user: &str,
-        password: &str,
-    ) -> Result<(Self, String)> {
+    pub async fn login(homeserver: &str, user: &str, password: &str) -> Result<(Self, String)> {
         let hs = homeserver.trim_end_matches('/');
         let http = reqwest::Client::new();
         let url = format!("{hs}/_matrix/client/v3/login");
@@ -88,10 +84,13 @@ impl MatrixBackend {
         let n = self
             .txn_counter
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        format!("sc_{n}_{}", std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis())
+        format!(
+            "sc_{n}_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+        )
     }
 }
 
@@ -282,10 +281,7 @@ async fn process_sync_response(
                 continue;
             }
 
-            let sender = event
-                .get("sender")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let sender = event.get("sender").and_then(|v| v.as_str()).unwrap_or("");
 
             // Skip our own messages
             if config.user_id.as_deref() == Some(sender) {

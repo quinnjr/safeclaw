@@ -278,8 +278,12 @@ mod tests {
     #[tokio::test]
     async fn log_activity_and_retrieve() {
         let mm = make_manager();
-        mm.log_activity("test", "did something", Some("details here"), "ok").await.unwrap();
-        mm.log_activity("test", "another", None, "error").await.unwrap();
+        mm.log_activity("test", "did something", Some("details here"), "ok")
+            .await
+            .unwrap();
+        mm.log_activity("test", "another", None, "error")
+            .await
+            .unwrap();
         let entries = mm.recent_activity(10, 0).await.unwrap();
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].summary, "another");
@@ -292,7 +296,9 @@ mod tests {
     async fn recent_activity_pagination() {
         let mm = make_manager();
         for i in 0..5 {
-            mm.log_activity("t", &format!("entry {i}"), None, "ok").await.unwrap();
+            mm.log_activity("t", &format!("entry {i}"), None, "ok")
+                .await
+                .unwrap();
         }
         let page = mm.recent_activity(2, 2).await.unwrap();
         assert_eq!(page.len(), 2);

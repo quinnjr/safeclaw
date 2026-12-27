@@ -218,7 +218,14 @@ impl OpenRouterEngine {
 
     /// Send a message to OpenRouter and return the plain-text response.
     pub async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
-        let system_prompt = prompts::system_prompt(&self.personality, &self.agent_name, ctx.tools, Some(&self.timezone), Some(&self.locale), ctx.prompt_skills);
+        let system_prompt = prompts::system_prompt(
+            &self.personality,
+            &self.agent_name,
+            ctx.tools,
+            Some(&self.timezone),
+            Some(&self.locale),
+            ctx.prompt_skills,
+        );
         let url = format!("{}/chat/completions", self.base_url);
 
         let user_content = if ctx.images.is_empty() {
@@ -277,9 +284,11 @@ impl OpenRouterEngine {
             req = req.header("X-Title", app_name.as_str());
         }
 
-        let resp = req.json(&body).send().await.map_err(|e| {
-            SafeAgentError::Llm(format!("OpenRouter request failed: {e}"))
-        })?;
+        let resp = req
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| SafeAgentError::Llm(format!("OpenRouter request failed: {e}")))?;
 
         let status = resp.status();
 

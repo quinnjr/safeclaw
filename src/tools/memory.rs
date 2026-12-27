@@ -34,7 +34,10 @@ impl Tool for MemorySearchTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let query = params.get("query").and_then(|v| v.as_str()).unwrap_or_default();
+        let query = params
+            .get("query")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         let limit = params.get("limit").and_then(|v| v.as_i64()).unwrap_or(10);
 
         if query.is_empty() {
@@ -154,7 +157,10 @@ mod tests {
     #[tokio::test]
     async fn memory_search_empty_query() {
         let ctx = test_ctx();
-        let result = MemorySearchTool.execute(serde_json::json!({"query": ""}), &ctx).await.unwrap();
+        let result = MemorySearchTool
+            .execute(serde_json::json!({"query": ""}), &ctx)
+            .await
+            .unwrap();
         assert!(!result.success);
         assert!(result.output.contains("query is required"));
     }
@@ -162,10 +168,10 @@ mod tests {
     #[tokio::test]
     async fn memory_search_no_results() {
         let ctx = test_ctx();
-        let result = MemorySearchTool.execute(
-            serde_json::json!({"query": "nonexistent"}),
-            &ctx,
-        ).await.unwrap();
+        let result = MemorySearchTool
+            .execute(serde_json::json!({"query": "nonexistent"}), &ctx)
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("No matching"));
     }
@@ -178,12 +184,13 @@ mod tests {
             db.execute(
                 "INSERT INTO archival_memory (content, category) VALUES (?1, ?2)",
                 rusqlite::params!["The quick brown fox jumps", "test"],
-            ).unwrap();
+            )
+            .unwrap();
         }
-        let result = MemorySearchTool.execute(
-            serde_json::json!({"query": "quick brown fox"}),
-            &ctx,
-        ).await.unwrap();
+        let result = MemorySearchTool
+            .execute(serde_json::json!({"query": "quick brown fox"}), &ctx)
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("quick brown fox"));
     }
@@ -191,7 +198,10 @@ mod tests {
     #[tokio::test]
     async fn memory_get_missing_id() {
         let ctx = test_ctx();
-        let result = MemoryGetTool.execute(serde_json::json!({"id": 0}), &ctx).await.unwrap();
+        let result = MemoryGetTool
+            .execute(serde_json::json!({"id": 0}), &ctx)
+            .await
+            .unwrap();
         assert!(!result.success);
         assert!(result.output.contains("id is required"));
     }
@@ -199,7 +209,10 @@ mod tests {
     #[tokio::test]
     async fn memory_get_not_found() {
         let ctx = test_ctx();
-        let result = MemoryGetTool.execute(serde_json::json!({"id": 9999}), &ctx).await.unwrap();
+        let result = MemoryGetTool
+            .execute(serde_json::json!({"id": 9999}), &ctx)
+            .await
+            .unwrap();
         assert!(!result.success);
         assert!(result.output.contains("not found"));
     }
@@ -213,10 +226,14 @@ mod tests {
             db.execute(
                 "INSERT INTO archival_memory (content, category) VALUES (?1, ?2)",
                 rusqlite::params!["stored info", "notes"],
-            ).unwrap();
+            )
+            .unwrap();
             id = db.last_insert_rowid();
         }
-        let result = MemoryGetTool.execute(serde_json::json!({"id": id}), &ctx).await.unwrap();
+        let result = MemoryGetTool
+            .execute(serde_json::json!({"id": id}), &ctx)
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("stored info"));
         assert!(result.output.contains("notes"));
@@ -229,6 +246,11 @@ mod tests {
         assert!(!MemorySearchTool.description().is_empty());
         assert!(!MemoryGetTool.description().is_empty());
         let schema = MemorySearchTool.parameters_schema();
-        assert!(schema["required"].as_array().unwrap().contains(&serde_json::json!("query")));
+        assert!(
+            schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("query"))
+        );
     }
 }

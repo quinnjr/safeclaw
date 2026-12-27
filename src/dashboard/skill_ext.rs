@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Json, Response};
 
 use super::routes::DashState;
@@ -12,9 +12,7 @@ use crate::skills::extensions::SkillExtensionInfo;
 // GET /api/skills/extensions — list all skill extensions
 // ---------------------------------------------------------------------------
 
-pub async fn list_extensions(
-    State(state): State<DashState>,
-) -> Json<Vec<SkillExtensionInfo>> {
+pub async fn list_extensions(State(state): State<DashState>) -> Json<Vec<SkillExtensionInfo>> {
     let ext_mgr = state.extension_manager.lock().await;
     Json(ext_mgr.list_extensions())
 }
@@ -95,21 +93,17 @@ pub async fn skill_static_file(
     let ui_path = format!("ui/{}", file_path.trim_start_matches('/'));
 
     match ext_mgr.read_static_file(&skill_name, &ui_path) {
-        Some((content, content_type)) => {
-            Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, content_type)
-                .header(header::CACHE_CONTROL, "public, max-age=60")
-                .body(Body::from(content))
-                .unwrap()
-        }
-        None => {
-            Response::builder()
-                .status(StatusCode::NOT_FOUND)
-                .header(header::CONTENT_TYPE, "text/plain")
-                .body(Body::from("not found"))
-                .unwrap()
-        }
+        Some((content, content_type)) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, content_type)
+            .header(header::CACHE_CONTROL, "public, max-age=60")
+            .body(Body::from(content))
+            .unwrap(),
+        None => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .header(header::CONTENT_TYPE, "text/plain")
+            .body(Body::from("not found"))
+            .unwrap(),
     }
 }
 
@@ -144,18 +138,14 @@ pub async fn skill_page(
     };
 
     match ext_mgr.read_static_file(&skill_name, &page_path) {
-        Some((content, content_type)) => {
-            Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, content_type)
-                .body(Body::from(content))
-                .unwrap()
-        }
-        None => {
-            Response::builder()
-                .status(StatusCode::NOT_FOUND)
-                .body(Body::from("page file not found"))
-                .unwrap()
-        }
+        Some((content, content_type)) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(content))
+            .unwrap(),
+        None => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Body::from("page file not found"))
+            .unwrap(),
     }
 }

@@ -96,10 +96,7 @@ fn use_case_str(uc: &UseCase) -> &'static str {
 ///
 /// `use_case_filter` narrows results to a specific category (or `None` for all).
 /// `limit` caps the number of results (0 = unlimited).
-pub fn recommend_models(
-    use_case_filter: Option<&str>,
-    limit: usize,
-) -> Vec<ModelRecommendation> {
+pub fn recommend_models(use_case_filter: Option<&str>, limit: usize) -> Vec<ModelRecommendation> {
     let specs = SystemSpecs::detect();
     let db = ModelDatabase::new();
 
@@ -110,15 +107,16 @@ pub fn recommend_models(
         HashSet::new()
     };
 
-    let filter_uc: Option<UseCase> = use_case_filter.and_then(|s| match s.to_lowercase().as_str() {
-        "general" => Some(UseCase::General),
-        "coding" => Some(UseCase::Coding),
-        "reasoning" => Some(UseCase::Reasoning),
-        "chat" => Some(UseCase::Chat),
-        "multimodal" => Some(UseCase::Multimodal),
-        "embedding" => Some(UseCase::Embedding),
-        _ => None,
-    });
+    let filter_uc: Option<UseCase> =
+        use_case_filter.and_then(|s| match s.to_lowercase().as_str() {
+            "general" => Some(UseCase::General),
+            "coding" => Some(UseCase::Coding),
+            "reasoning" => Some(UseCase::Reasoning),
+            "chat" => Some(UseCase::Chat),
+            "multimodal" => Some(UseCase::Multimodal),
+            "embedding" => Some(UseCase::Embedding),
+            _ => None,
+        });
 
     let mut fits: Vec<ModelFit> = db
         .get_all_models()

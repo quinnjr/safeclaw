@@ -226,8 +226,16 @@ This is the body with **markdown**."#;
 
         let refs_dir = tmp.path().join("references");
         std::fs::create_dir(&refs_dir).unwrap();
-        std::fs::write(refs_dir.join("style-guide.md"), "# Style Guide\nUse snake_case.").unwrap();
-        std::fs::write(refs_dir.join("patterns.md"), "# Patterns\nUse builder pattern.").unwrap();
+        std::fs::write(
+            refs_dir.join("style-guide.md"),
+            "# Style Guide\nUse snake_case.",
+        )
+        .unwrap();
+        std::fs::write(
+            refs_dir.join("patterns.md"),
+            "# Patterns\nUse builder pattern.",
+        )
+        .unwrap();
         // Non-.md file should be ignored
         std::fs::write(refs_dir.join("notes.txt"), "not included").unwrap();
 

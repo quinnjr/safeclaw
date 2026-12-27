@@ -197,9 +197,7 @@ mod tests {
         um.set(Some("u1"), "lang", "Python", 1.0, "test")
             .await
             .unwrap();
-        um.set(Some("u2"), "lang", "Go", 1.0, "test")
-            .await
-            .unwrap();
+        um.set(Some("u2"), "lang", "Go", 1.0, "test").await.unwrap();
 
         let u1 = um.get(Some("u1"), "lang").await.unwrap().unwrap();
         assert_eq!(u1.value, "Python");

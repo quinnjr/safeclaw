@@ -28,7 +28,10 @@ impl TunnelManager {
             "cloudflare" => cloudflare::start(&config.cloudflare, local_port, url_tx.clone()).await,
             "tailscale" => tailscale::start(&config.tailscale, local_port, url_tx.clone()).await,
             other => {
-                error!(provider = other, "unknown tunnel provider — tunnel disabled");
+                error!(
+                    provider = other,
+                    "unknown tunnel provider — tunnel disabled"
+                );
                 None
             }
         };

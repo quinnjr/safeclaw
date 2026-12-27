@@ -21,8 +21,7 @@ pub async fn start(
     local_port: u16,
     url_tx: watch::Sender<Option<String>>,
 ) -> Option<Child> {
-    let ngrok_bin = std::env::var("NGROK_BIN")
-        .unwrap_or_else(|_| config.bin.clone());
+    let ngrok_bin = std::env::var("NGROK_BIN").unwrap_or_else(|_| config.bin.clone());
 
     let authtoken = crate::secrets::var("NGROK_AUTHTOKEN").ok().or_else(|| {
         if config.authtoken.is_empty() {
@@ -42,8 +41,10 @@ pub async fn start(
     let mut cmd = Command::new(&ngrok_bin);
     cmd.arg("http")
         .arg(port.to_string())
-        .arg("--log").arg("stderr")
-        .arg("--log-format").arg("json");
+        .arg("--log")
+        .arg("stderr")
+        .arg("--log-format")
+        .arg("json");
 
     if let Some(ref token) = authtoken {
         cmd.arg("--authtoken").arg(token);
@@ -97,7 +98,9 @@ pub async fn start(
             match client.get(&api_url).send().await {
                 Ok(resp) => {
                     if let Ok(body) = resp.json::<NgrokTunnelsResponse>().await {
-                        if let Some(t) = body.tunnels.into_iter()
+                        if let Some(t) = body
+                            .tunnels
+                            .into_iter()
                             .find(|t| t.public_url.starts_with("https://"))
                         {
                             let url = t.public_url;

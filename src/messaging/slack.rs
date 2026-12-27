@@ -8,7 +8,7 @@ use crate::config::SlackConfig;
 use crate::error::{Result, SafeAgentError};
 
 use super::rich::{self, RichContent};
-use super::{split_message, MessagingBackend};
+use super::{MessagingBackend, split_message};
 
 /// Slack workspace bot backend using the Slack Web API.
 ///

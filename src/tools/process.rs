@@ -78,10 +78,7 @@ impl Tool for ProcessTool {
                 Ok(ToolOutput::ok(out))
             }
             "kill" => {
-                let pid = params
-                    .get("pid")
-                    .and_then(|v| v.as_u64())
-                    .map(|p| p as u32);
+                let pid = params.get("pid").and_then(|v| v.as_u64()).map(|p| p as u32);
 
                 match pid {
                     Some(pid) => {
@@ -135,7 +132,10 @@ mod tests {
     async fn list_empty() {
         let ctx = test_ctx();
         let tool = ProcessTool::new();
-        let r = tool.execute(serde_json::json!({"action": "list"}), &ctx).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"action": "list"}), &ctx)
+            .await
+            .unwrap();
         assert!(r.success);
         assert!(r.output.contains("No background processes"));
     }
@@ -144,7 +144,10 @@ mod tests {
     async fn kill_missing_pid() {
         let ctx = test_ctx();
         let tool = ProcessTool::new();
-        let r = tool.execute(serde_json::json!({"action": "kill"}), &ctx).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"action": "kill"}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("pid is required"));
     }
@@ -153,7 +156,10 @@ mod tests {
     async fn unknown_action() {
         let ctx = test_ctx();
         let tool = ProcessTool::new();
-        let r = tool.execute(serde_json::json!({"action": "restart"}), &ctx).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"action": "restart"}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("unknown action"));
     }

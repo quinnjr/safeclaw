@@ -85,13 +85,22 @@ impl Tool for GoalTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let action = params.get("action").and_then(|v| v.as_str()).unwrap_or_default();
+        let action = params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         let mgr = GoalManager::new(ctx.db.clone());
 
         match action {
             "create" => {
-                let title = params.get("title").and_then(|v| v.as_str()).unwrap_or_default();
-                let description = params.get("description").and_then(|v| v.as_str()).unwrap_or_default();
+                let title = params
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let description = params
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 let priority = params.get("priority").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
                 let parent = params.get("parent_goal_id").and_then(|v| v.as_str());
 
@@ -99,7 +108,9 @@ impl Tool for GoalTool {
                     return Ok(ToolOutput::error("title is required for create"));
                 }
 
-                let id = mgr.create_goal(title, description, priority, parent).await?;
+                let id = mgr
+                    .create_goal(title, description, priority, parent)
+                    .await?;
                 Ok(ToolOutput::ok_with_meta(
                     format!("Created goal: {title}"),
                     serde_json::json!({ "goal_id": id }),
@@ -142,7 +153,10 @@ impl Tool for GoalTool {
             }
 
             "get" => {
-                let goal_id = params.get("goal_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let goal_id = params
+                    .get("goal_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 if goal_id.is_empty() {
                     return Ok(ToolOutput::error("goal_id is required for get"));
                 }
@@ -152,7 +166,11 @@ impl Tool for GoalTool {
 
                 let mut out = format!(
                     "Goal: {} ({})\nStatus: {}\nPriority: {}\nDescription: {}\n",
-                    goal.title, goal.id, goal.status.as_str(), goal.priority, goal.description,
+                    goal.title,
+                    goal.id,
+                    goal.status.as_str(),
+                    goal.priority,
+                    goal.description,
                 );
 
                 if let Some(ref r) = goal.reflection {
@@ -187,9 +205,18 @@ impl Tool for GoalTool {
             }
 
             "add_task" => {
-                let goal_id = params.get("goal_id").and_then(|v| v.as_str()).unwrap_or_default();
-                let title = params.get("title").and_then(|v| v.as_str()).unwrap_or_default();
-                let description = params.get("description").and_then(|v| v.as_str()).unwrap_or_default();
+                let goal_id = params
+                    .get("goal_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let title = params
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let description = params
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 let tool_call = params.get("tool_call").cloned();
                 let depends_on: Vec<String> = params
                     .get("depends_on")
@@ -202,7 +229,9 @@ impl Tool for GoalTool {
                     .unwrap_or_default();
 
                 if goal_id.is_empty() || title.is_empty() {
-                    return Ok(ToolOutput::error("goal_id and title are required for add_task"));
+                    return Ok(ToolOutput::error(
+                        "goal_id and title are required for add_task",
+                    ));
                 }
 
                 // Auto-increment sort order
@@ -210,7 +239,14 @@ impl Tool for GoalTool {
                 let sort_order = existing.len() as i32;
 
                 let id = mgr
-                    .add_task(goal_id, title, description, tool_call, &depends_on, sort_order)
+                    .add_task(
+                        goal_id,
+                        title,
+                        description,
+                        tool_call,
+                        &depends_on,
+                        sort_order,
+                    )
                     .await?;
 
                 Ok(ToolOutput::ok_with_meta(
@@ -220,32 +256,43 @@ impl Tool for GoalTool {
             }
 
             "complete_task" => {
-                let task_id = params.get("task_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let task_id = params
+                    .get("task_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 let result = params.get("result").and_then(|v| v.as_str());
 
                 if task_id.is_empty() {
                     return Ok(ToolOutput::error("task_id is required for complete_task"));
                 }
 
-                mgr.update_task_status(task_id, TaskStatus::Completed, result).await?;
+                mgr.update_task_status(task_id, TaskStatus::Completed, result)
+                    .await?;
                 debug!(task_id, "task marked completed");
                 Ok(ToolOutput::ok(format!("Task {task_id} completed")))
             }
 
             "fail_task" => {
-                let task_id = params.get("task_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let task_id = params
+                    .get("task_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 let result = params.get("result").and_then(|v| v.as_str());
 
                 if task_id.is_empty() {
                     return Ok(ToolOutput::error("task_id is required for fail_task"));
                 }
 
-                mgr.update_task_status(task_id, TaskStatus::Failed, result).await?;
+                mgr.update_task_status(task_id, TaskStatus::Failed, result)
+                    .await?;
                 Ok(ToolOutput::ok(format!("Task {task_id} marked as failed")))
             }
 
             "cancel" | "pause" | "resume" => {
-                let goal_id = params.get("goal_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let goal_id = params
+                    .get("goal_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 if goal_id.is_empty() {
                     return Ok(ToolOutput::error("goal_id is required"));
                 }
@@ -349,7 +396,10 @@ mod tests {
             )
             .await
             .unwrap();
-        let goal_id = create.metadata.unwrap()["goal_id"].as_str().unwrap().to_string();
+        let goal_id = create.metadata.unwrap()["goal_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         let add = tool
             .execute(
@@ -363,7 +413,10 @@ mod tests {
             .await
             .unwrap();
         assert!(add.success);
-        let task_id = add.metadata.unwrap()["task_id"].as_str().unwrap().to_string();
+        let task_id = add.metadata.unwrap()["task_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         let complete = tool
             .execute(
@@ -379,7 +432,10 @@ mod tests {
         assert!(complete.success);
 
         let get = tool
-            .execute(serde_json::json!({"action": "get", "goal_id": goal_id}), &ctx)
+            .execute(
+                serde_json::json!({"action": "get", "goal_id": goal_id}),
+                &ctx,
+            )
             .await
             .unwrap();
         assert!(get.output.contains("completed"));
@@ -398,24 +454,36 @@ mod tests {
             )
             .await
             .unwrap();
-        let goal_id = create.metadata.unwrap()["goal_id"].as_str().unwrap().to_string();
+        let goal_id = create.metadata.unwrap()["goal_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         let pause = tool
-            .execute(serde_json::json!({"action": "pause", "goal_id": goal_id}), &ctx)
+            .execute(
+                serde_json::json!({"action": "pause", "goal_id": goal_id}),
+                &ctx,
+            )
             .await
             .unwrap();
         assert!(pause.success);
         assert!(pause.output.contains("paused"));
 
         let resume = tool
-            .execute(serde_json::json!({"action": "resume", "goal_id": goal_id}), &ctx)
+            .execute(
+                serde_json::json!({"action": "resume", "goal_id": goal_id}),
+                &ctx,
+            )
             .await
             .unwrap();
         assert!(resume.success);
         assert!(resume.output.contains("active"));
 
         let cancel = tool
-            .execute(serde_json::json!({"action": "cancel", "goal_id": goal_id}), &ctx)
+            .execute(
+                serde_json::json!({"action": "cancel", "goal_id": goal_id}),
+                &ctx,
+            )
             .await
             .unwrap();
         assert!(cancel.success);
@@ -440,9 +508,11 @@ mod tests {
         assert_eq!(tool.name(), "goal");
         assert!(!tool.description().is_empty());
         let schema = tool.parameters_schema();
-        assert!(schema["required"]
-            .as_array()
-            .unwrap()
-            .contains(&serde_json::json!("action")));
+        assert!(
+            schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("action"))
+        );
     }
 }

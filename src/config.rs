@@ -180,7 +180,6 @@ pub struct FederationConfig {
     /// Peers use this to connect back.
     #[serde(default)]
     pub advertise_address: String,
-
 }
 
 impl Default for FederationConfig {
@@ -245,7 +244,6 @@ pub struct LlmConfig {
     pub failover_chain: Vec<String>,
 
     // -- Claude CLI settings (backend = "claude") --
-
     /// Path to the `claude` binary (default: "claude").
     /// Can be overridden with the `CLAUDE_BIN` env var.
     #[serde(default = "default_claude_bin")]
@@ -270,7 +268,6 @@ pub struct LlmConfig {
     pub timeout_secs: u64,
 
     // -- Cline CLI settings (backend = "cline") --
-
     /// Path to the `cline` binary (default: "cline").
     /// Can be overridden with the `CLINE_BIN` env var.
     #[serde(default = "default_cline_bin")]
@@ -282,7 +279,6 @@ pub struct LlmConfig {
     pub cline_model: String,
 
     // -- Codex CLI settings (backend = "codex") --
-
     /// Path to the `codex` binary (default: "codex").
     /// Can be overridden with the `CODEX_BIN` env var.
     #[serde(default = "default_codex_bin")]
@@ -299,7 +295,6 @@ pub struct LlmConfig {
     pub codex_profile: String,
 
     // -- Gemini CLI settings (backend = "gemini") --
-
     /// Path to the `gemini` binary (default: "gemini").
     /// Can be overridden with the `GEMINI_BIN` env var.
     #[serde(default = "default_gemini_bin")]
@@ -311,7 +306,6 @@ pub struct LlmConfig {
     pub gemini_model: String,
 
     // -- Aider settings (backend = "aider") --
-
     /// Path to the `aider` binary (default: "aider").
     /// Can be overridden with the `AIDER_BIN` env var.
     #[serde(default = "default_aider_bin")]
@@ -323,7 +317,6 @@ pub struct LlmConfig {
     pub aider_model: String,
 
     // -- OpenRouter settings (backend = "openrouter") --
-
     /// OpenRouter API key.
     /// Can be overridden with `OPENROUTER_API_KEY` env var.
     #[serde(default)]
@@ -355,7 +348,6 @@ pub struct LlmConfig {
     pub openrouter_app_name: String,
 
     // -- Ollama settings (backend = "ollama") --
-
     /// Ollama API base URL (default: "http://localhost:11434").
     /// Can be overridden with `OLLAMA_HOST` env var.
     #[serde(default)]
@@ -367,7 +359,6 @@ pub struct LlmConfig {
     pub ollama_model: String,
 
     // -- Local model settings (backend = "local") --
-
     /// Path to a GGUF model file for local inference.
     /// Can be overridden with the `MODEL_PATH` env var.
     #[serde(default)]
@@ -394,7 +385,6 @@ pub struct LlmConfig {
     /// If unset, uses the model's native context length.
     #[serde(default)]
     pub max_context_len: Option<usize>,
-
 }
 
 // -- Tools ---------------------------------------------------------------
@@ -1148,9 +1138,7 @@ fn default_consolidation_batch() -> usize {
     20
 }
 fn default_2fa_tools() -> Vec<String> {
-    vec![
-        "exec".to_string(),
-    ]
+    vec!["exec".to_string()]
 }
 fn default_rate_limit_per_minute() -> u32 {
     30
@@ -1233,9 +1221,7 @@ impl Default for MessageToolConfig {
 
 impl Default for CronToolConfig {
     fn default() -> Self {
-        Self {
-            enabled: true,
-        }
+        Self { enabled: true }
     }
 }
 
@@ -1409,16 +1395,19 @@ impl Config {
 
     /// Get the Telegram bot token from the OS secrets store.
     pub fn telegram_bot_token() -> Result<String> {
-        crate::secrets::var("TELEGRAM_BOT_TOKEN")
-            .map_err(|_| SafeAgentError::Config("TELEGRAM_BOT_TOKEN not set in OS secrets store".into()))
+        crate::secrets::var("TELEGRAM_BOT_TOKEN").map_err(|_| {
+            SafeAgentError::Config("TELEGRAM_BOT_TOKEN not set in OS secrets store".into())
+        })
     }
 
     /// Read Twilio credentials from the OS secrets store.
     pub fn twilio_credentials() -> Result<(String, String)> {
-        let sid = crate::secrets::var("TWILIO_ACCOUNT_SID")
-            .map_err(|_| SafeAgentError::Config("TWILIO_ACCOUNT_SID not set in OS secrets store".into()))?;
-        let token = crate::secrets::var("TWILIO_AUTH_TOKEN")
-            .map_err(|_| SafeAgentError::Config("TWILIO_AUTH_TOKEN not set in OS secrets store".into()))?;
+        let sid = crate::secrets::var("TWILIO_ACCOUNT_SID").map_err(|_| {
+            SafeAgentError::Config("TWILIO_ACCOUNT_SID not set in OS secrets store".into())
+        })?;
+        let token = crate::secrets::var("TWILIO_AUTH_TOKEN").map_err(|_| {
+            SafeAgentError::Config("TWILIO_AUTH_TOKEN not set in OS secrets store".into())
+        })?;
         Ok((sid, token))
     }
 
@@ -1623,7 +1612,9 @@ mod tests {
 
     #[test]
     fn telegram_bot_token_without_env_var_errors() {
-        unsafe { std::env::remove_var("TELEGRAM_BOT_TOKEN"); }
+        unsafe {
+            std::env::remove_var("TELEGRAM_BOT_TOKEN");
+        }
         assert!(Config::telegram_bot_token().is_err());
     }
 

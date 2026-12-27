@@ -56,11 +56,7 @@ pub async fn consolidate_old_memories(
     }
 
     let count = entries.len();
-    info!(
-        count,
-        age_days,
-        "found archival memories to consolidate"
-    );
+    info!(count, age_days, "found archival memories to consolidate");
 
     // Build the consolidation prompt
     let mut memory_text = String::new();
@@ -133,10 +129,7 @@ pub async fn consolidate_old_memories(
 }
 
 /// Count the number of unconsolidated memories older than `age_days`.
-pub async fn pending_consolidation_count(
-    db: Arc<Mutex<Connection>>,
-    age_days: u32,
-) -> Result<i64> {
+pub async fn pending_consolidation_count(db: Arc<Mutex<Connection>>, age_days: u32) -> Result<i64> {
     let db_lock = db.lock().await;
     let age_modifier = format!("-{age_days} days");
     let count: i64 = db_lock.query_row(

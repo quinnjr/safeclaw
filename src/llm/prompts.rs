@@ -351,7 +351,7 @@ Rules:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tools::{Tool, ToolOutput, ToolRegistry, ToolContext};
+    use crate::tools::{Tool, ToolContext, ToolOutput, ToolRegistry};
     use async_trait::async_trait;
 
     struct MockPromptTool {

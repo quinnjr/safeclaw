@@ -52,8 +52,9 @@ impl FieldEncryptor {
 
         let key_bytes: [u8; 32] = if key_path.exists() {
             // Load existing key
-            let hex = std::fs::read_to_string(&key_path)
-                .map_err(|e| SafeAgentError::Config(format!("failed to read encryption key: {e}")))?;
+            let hex = std::fs::read_to_string(&key_path).map_err(|e| {
+                SafeAgentError::Config(format!("failed to read encryption key: {e}"))
+            })?;
             let hex = hex.trim();
             if hex.len() != 64 {
                 return Err(SafeAgentError::Config(format!(
@@ -73,13 +74,15 @@ impl FieldEncryptor {
 
             // Ensure parent directory exists
             if let Some(parent) = key_path.parent() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| SafeAgentError::Config(format!("failed to create data dir: {e}")))?;
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    SafeAgentError::Config(format!("failed to create data dir: {e}"))
+                })?;
             }
 
             // Write key as hex
-            std::fs::write(&key_path, format!("{}\n", hex_encode(&buf)))
-                .map_err(|e| SafeAgentError::Config(format!("failed to write encryption key: {e}")))?;
+            std::fs::write(&key_path, format!("{}\n", hex_encode(&buf))).map_err(|e| {
+                SafeAgentError::Config(format!("failed to write encryption key: {e}"))
+            })?;
 
             // Restrict permissions to owner-only on Unix
             #[cfg(unix)]
@@ -95,14 +98,17 @@ impl FieldEncryptor {
 
         // Derive a separate HMAC key for blind indexes so the blind index
         // cannot be used to reverse-engineer the AES key.
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&key_bytes)
-            .expect("HMAC can take any key size");
+        let mut mac =
+            <HmacSha256 as Mac>::new_from_slice(&key_bytes).expect("HMAC can take any key size");
         mac.update(b"safeclaw-blind-index-v1");
         let derived = mac.finalize().into_bytes();
         let mut blind_key = [0u8; 32];
         blind_key.copy_from_slice(&derived);
 
-        Ok(Arc::new(Self { key_bytes, blind_key }))
+        Ok(Arc::new(Self {
+            key_bytes,
+            blind_key,
+        }))
     }
 
     // -----------------------------------------------------------------
@@ -148,11 +154,14 @@ impl FieldEncryptor {
             return Ok(stored.to_string());
         };
 
-        let combined = BASE64.decode(encoded.as_bytes())
+        let combined = BASE64
+            .decode(encoded.as_bytes())
             .map_err(|e| SafeAgentError::Config(format!("PII decrypt: bad base64: {e}")))?;
 
         if combined.len() < 12 {
-            return Err(SafeAgentError::Config("PII decrypt: ciphertext too short".into()));
+            return Err(SafeAgentError::Config(
+                "PII decrypt: ciphertext too short".into(),
+            ));
         }
 
         let (nonce_bytes, ciphertext) = combined.split_at(12);
@@ -161,9 +170,11 @@ impl FieldEncryptor {
         let key = Key::<Aes256Gcm>::from_slice(&self.key_bytes);
         let cipher = Aes256Gcm::new(key);
 
-        let plaintext = cipher
-            .decrypt(nonce, ciphertext)
-            .map_err(|_| SafeAgentError::Config("PII decrypt: authentication failed (wrong key or corrupted data)".into()))?;
+        let plaintext = cipher.decrypt(nonce, ciphertext).map_err(|_| {
+            SafeAgentError::Config(
+                "PII decrypt: authentication failed (wrong key or corrupted data)".into(),
+            )
+        })?;
 
         String::from_utf8(plaintext)
             .map_err(|e| SafeAgentError::Config(format!("PII decrypt: invalid UTF-8: {e}")))
@@ -244,7 +255,10 @@ mod tests {
         let derived = mac.finalize().into_bytes();
         let mut blind_key = [0u8; 32];
         blind_key.copy_from_slice(&derived);
-        FieldEncryptor { key_bytes, blind_key }
+        FieldEncryptor {
+            key_bytes,
+            blind_key,
+        }
     }
 
     #[test]
@@ -280,7 +294,10 @@ mod tests {
     fn decrypt_plaintext_passthrough() {
         let enc = test_encryptor();
         // Legacy plaintext should pass through
-        assert_eq!(enc.decrypt("plain@example.com").unwrap(), "plain@example.com");
+        assert_eq!(
+            enc.decrypt("plain@example.com").unwrap(),
+            "plain@example.com"
+        );
     }
 
     #[test]

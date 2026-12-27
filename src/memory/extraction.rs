@@ -136,13 +136,22 @@ pub async fn extract_from_conversation(
             }
         }
         drop(db_lock);
-        info!(count = extraction.facts.len(), "extracted facts stored in archival memory");
+        info!(
+            count = extraction.facts.len(),
+            "extracted facts stored in archival memory"
+        );
     }
 
     // 2. Update user profile
     for pref in &extraction.user_preferences {
         if let Err(e) = user_model
-            .set(user_id, &pref.key, &pref.value, pref.confidence, "auto_extraction")
+            .set(
+                user_id,
+                &pref.key,
+                &pref.value,
+                pref.confidence,
+                "auto_extraction",
+            )
             .await
         {
             warn!(key = %pref.key, err = %e, "failed to update user profile");

@@ -34,7 +34,6 @@ impl CoreMemory {
         )?;
         Ok(personality)
     }
-
 }
 
 #[cfg(test)]

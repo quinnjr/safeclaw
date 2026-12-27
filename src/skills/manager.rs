@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::process::{Child, Command};
@@ -91,9 +91,15 @@ impl Default for SkillSandboxConfig {
     }
 }
 
-fn default_sandbox_memory_mib() -> u64 { 1024 }
-fn default_sandbox_file_mib() -> u64 { 128 }
-fn default_sandbox_fds() -> u64 { 128 }
+fn default_sandbox_memory_mib() -> u64 {
+    1024
+}
+fn default_sandbox_file_mib() -> u64 {
+    128
+}
+fn default_sandbox_fds() -> u64 {
+    128
+}
 
 /// Declares a credential that a skill needs.
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
@@ -236,14 +242,16 @@ impl SkillManager {
     fn save_credentials(&self) -> Result<()> {
         let json = serde_json::to_string_pretty(&self.credentials)
             .map_err(|e| SafeAgentError::Config(format!("serialize credentials: {e}")))?;
-        std::fs::write(&self.credentials_path, json)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&self.credentials_path, json).map_err(|e| SafeAgentError::Io(e))?;
         Ok(())
     }
 
     /// Get stored credentials for a skill.
     pub fn get_credentials(&self, skill_name: &str) -> HashMap<String, String> {
-        self.credentials.get(skill_name).cloned().unwrap_or_default()
+        self.credentials
+            .get(skill_name)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Set a credential value for a skill and persist to disk.
@@ -284,17 +292,14 @@ impl SkillManager {
 
         // Collect the names of skills that still exist on disk so we can
         // detect deletions after the scan.
-        let mut on_disk: std::collections::HashSet<String> =
-            std::collections::HashSet::new();
+        let mut on_disk: std::collections::HashSet<String> = std::collections::HashSet::new();
 
         // Scan the primary user-managed skills directory (blocking I/O in spawn_blocking)
         let skills_dir = self.skills_dir.clone();
-        let discovered = tokio::task::spawn_blocking(move || {
-            scan_dir_blocking(&skills_dir)
-        })
-        .await
-        .map_err(|e| SafeAgentError::Config(format!("reconcile scan panic: {e}")))?
-        .unwrap_or_default();
+        let discovered = tokio::task::spawn_blocking(move || scan_dir_blocking(&skills_dir))
+            .await
+            .map_err(|e| SafeAgentError::Config(format!("reconcile scan panic: {e}")))?
+            .unwrap_or_default();
 
         // Collect for dependency-ordered start. Skills with unmet deps are deferred.
         let mut deferred: Vec<(PathBuf, SkillManifest)> = Vec::new();
@@ -401,7 +406,8 @@ impl SkillManager {
 
         // ── Rhai scripts: run in-process ──────────────────────────────────
         if manifest.entrypoint.ends_with(".rhai") {
-            self.start_rhai_skill(manifest, dir, entrypoint, env_vars).await;
+            self.start_rhai_skill(manifest, dir, entrypoint, env_vars)
+                .await;
             return;
         }
 
@@ -429,7 +435,9 @@ impl SkillManager {
                 .status()
                 .await;
             match install {
-                Ok(s) if s.success() => info!(skill = %manifest.name, npm_cmd, "node dependencies installed"),
+                Ok(s) if s.success() => {
+                    info!(skill = %manifest.name, npm_cmd, "node dependencies installed")
+                }
                 Ok(s) => warn!(skill = %manifest.name, status = %s, npm_cmd, "npm install failed"),
                 Err(e) => warn!(skill = %manifest.name, err = %e, npm_cmd, "npm install error"),
             }
@@ -555,11 +563,7 @@ impl SkillManager {
     ///
     /// Returns `Some(path_to_venv_python)` if a venv was created/reused,
     /// or `None` if the skill should use the system Python.
-    async fn setup_python_venv(
-        &self,
-        manifest: &SkillManifest,
-        dir: &Path,
-    ) -> Option<String> {
+    async fn setup_python_venv(&self, manifest: &SkillManifest, dir: &Path) -> Option<String> {
         let requirements = dir.join("requirements.txt");
         let venv_dir = dir.join(".venv");
 
@@ -739,18 +743,20 @@ impl SkillManager {
 
     /// Collect all environment variables for a skill (system + manifest +
     /// credentials + tunnel).
-    fn collect_skill_env(
-        &self,
-        manifest: &SkillManifest,
-        dir: &Path,
-    ) -> HashMap<String, String> {
+    fn collect_skill_env(&self, manifest: &SkillManifest, dir: &Path) -> HashMap<String, String> {
         let mut env = HashMap::new();
 
         // Core skill env
         env.insert("SKILL_NAME".into(), manifest.name.clone());
         env.insert("SKILL_DIR".into(), dir.to_string_lossy().to_string());
-        env.insert("SKILL_DATA_DIR".into(), dir.join("data").to_string_lossy().to_string());
-        env.insert("SKILLS_DIR".into(), self.skills_dir.to_string_lossy().to_string());
+        env.insert(
+            "SKILL_DATA_DIR".into(),
+            dir.join("data").to_string_lossy().to_string(),
+        );
+        env.insert(
+            "SKILLS_DIR".into(),
+            self.skills_dir.to_string_lossy().to_string(),
+        );
         env.insert("PYTHONUNBUFFERED".into(), "1".into());
 
         // Telegram
@@ -843,9 +849,9 @@ impl SkillManager {
             return Ok(false);
         }
 
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest = self.read_manifest(&dir.join("skill.toml"))?;
 
@@ -867,9 +873,9 @@ impl SkillManager {
         // Brief pause for process cleanup
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
 
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
         let manifest = self.read_manifest(&dir.join("skill.toml"))?;
         self.start_skill(manifest, dir).await;
         Ok(())
@@ -963,13 +969,10 @@ impl SkillManager {
             if let Ok(manifest) = self.read_manifest(&manifest_path) {
                 let name = manifest.name.clone();
                 let running = self.running.contains_key(&name);
-                let pid = self
-                    .running
-                    .get(&name)
-                    .and_then(|s| match &s.handle {
-                        SkillHandle::Process(child) => child.id(),
-                        SkillHandle::Embedded { .. } => None,
-                    });
+                let pid = self.running.get(&name).and_then(|s| match &s.handle {
+                    SkillHandle::Process(child) => child.id(),
+                    SkillHandle::Embedded { .. } => None,
+                });
 
                 let stored = self.get_credentials(&name);
                 let credential_status: Vec<CredentialStatus> = manifest
@@ -1015,7 +1018,9 @@ impl SkillManager {
     }
 
     /// Data needed for async list. Clone this, drop the lock, then call list_async.
-    pub fn list_data(&self) -> (
+    pub fn list_data(
+        &self,
+    ) -> (
         PathBuf,
         HashMap<String, Option<u32>>,
         HashMap<String, HashMap<String, String>>,
@@ -1132,13 +1137,13 @@ impl SkillManager {
 
     /// Get detailed information about a skill.
     pub fn detail(&self, name: &str) -> Result<SkillDetail> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let manifest_raw = std::fs::read_to_string(&manifest_path)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        let manifest_raw =
+            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
         let manifest = self.read_manifest(&manifest_path)?;
 
         let log_path = dir.join("skill.log");
@@ -1216,9 +1221,9 @@ impl SkillManager {
 
     /// Read skill log (last N lines).
     pub fn read_log(&self, name: &str, max_lines: usize) -> Result<String> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
         Ok(Self::tail_file(&dir.join("skill.log"), max_lines))
     }
 
@@ -1228,12 +1233,11 @@ impl SkillManager {
         let _parsed: SkillManifest = toml::from_str(new_toml)
             .map_err(|e| SafeAgentError::Config(format!("invalid skill manifest TOML: {e}")))?;
 
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
-        std::fs::write(dir.join("skill.toml"), new_toml)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(dir.join("skill.toml"), new_toml).map_err(|e| SafeAgentError::Io(e))?;
 
         info!(skill = %name, "manifest updated from dashboard");
         Ok(())
@@ -1241,13 +1245,13 @@ impl SkillManager {
 
     /// Toggle a skill's enabled state. Returns the new enabled value.
     pub fn set_enabled(&self, name: &str, enabled: bool) -> Result<bool> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let contents = std::fs::read_to_string(&manifest_path)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        let contents =
+            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
 
         // Parse, update, serialize
         let mut doc: toml::Value = toml::from_str(&contents)
@@ -1260,8 +1264,7 @@ impl SkillManager {
         let new_contents = toml::to_string_pretty(&doc)
             .map_err(|e| SafeAgentError::Config(format!("serialize manifest: {e}")))?;
 
-        std::fs::write(&manifest_path, new_contents)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&manifest_path, new_contents).map_err(|e| SafeAgentError::Io(e))?;
 
         info!(skill = %name, enabled, "skill enabled state changed");
         Ok(enabled)
@@ -1269,13 +1272,13 @@ impl SkillManager {
 
     /// Update a single environment variable in the skill manifest.
     pub fn set_env_var(&self, name: &str, key: &str, value: &str) -> Result<()> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let contents = std::fs::read_to_string(&manifest_path)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        let contents =
+            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
 
         let mut doc: toml::Value = toml::from_str(&contents)
             .map_err(|e| SafeAgentError::Config(format!("parse manifest: {e}")))?;
@@ -1292,8 +1295,7 @@ impl SkillManager {
         let new_contents = toml::to_string_pretty(&doc)
             .map_err(|e| SafeAgentError::Config(format!("serialize manifest: {e}")))?;
 
-        std::fs::write(&manifest_path, new_contents)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&manifest_path, new_contents).map_err(|e| SafeAgentError::Io(e))?;
 
         info!(skill = %name, key, "env var updated from dashboard");
         Ok(())
@@ -1301,13 +1303,13 @@ impl SkillManager {
 
     /// Delete an environment variable from the skill manifest.
     pub fn delete_env_var(&self, name: &str, key: &str) -> Result<()> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest_path = dir.join("skill.toml");
-        let contents = std::fs::read_to_string(&manifest_path)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        let contents =
+            std::fs::read_to_string(&manifest_path).map_err(|e| SafeAgentError::Io(e))?;
 
         let mut doc: toml::Value = toml::from_str(&contents)
             .map_err(|e| SafeAgentError::Config(format!("parse manifest: {e}")))?;
@@ -1321,8 +1323,7 @@ impl SkillManager {
         let new_contents = toml::to_string_pretty(&doc)
             .map_err(|e| SafeAgentError::Config(format!("serialize manifest: {e}")))?;
 
-        std::fs::write(&manifest_path, new_contents)
-            .map_err(|e| SafeAgentError::Io(e))?;
+        std::fs::write(&manifest_path, new_contents).map_err(|e| SafeAgentError::Io(e))?;
 
         info!(skill = %name, key, "env var deleted from dashboard");
         Ok(())
@@ -1403,10 +1404,7 @@ impl SkillManager {
             if let Ok(contents) = std::fs::read_to_string(&manifest_path) {
                 if let Ok(mut doc) = contents.parse::<toml::Value>() {
                     if let Some(table) = doc.as_table_mut() {
-                        table.insert(
-                            "name".to_string(),
-                            toml::Value::String(dest_name.clone()),
-                        );
+                        table.insert("name".to_string(), toml::Value::String(dest_name.clone()));
                     }
                     if let Ok(new_toml) = toml::to_string_pretty(&doc) {
                         let _ = std::fs::write(&manifest_path, new_toml);
@@ -1494,7 +1492,8 @@ impl SkillManager {
                 if Self::extract_zip(&bytes, dest).is_err() {
                     let _ = std::fs::remove_dir_all(dest);
                     return Err(SafeAgentError::Config(
-                        "could not extract archive — unsupported format (expected .tar.gz or .zip)".into(),
+                        "could not extract archive — unsupported format (expected .tar.gz or .zip)"
+                            .into(),
                     ));
                 }
             }
@@ -1543,7 +1542,10 @@ impl SkillManager {
     /// Move all contents from `inner` up into `dest`, then remove the inner
     /// directory.
     fn hoist_inner_dir(inner: &Path, dest: &Path) -> Result<()> {
-        for entry in std::fs::read_dir(inner).map_err(SafeAgentError::Io)?.flatten() {
+        for entry in std::fs::read_dir(inner)
+            .map_err(SafeAgentError::Io)?
+            .flatten()
+        {
             let from = entry.path();
             let name = entry.file_name();
             let to = dest.join(&name);
@@ -1560,9 +1562,9 @@ impl SkillManager {
             self.stop_skill(name).await;
         }
 
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         std::fs::remove_dir_all(&dir).map_err(SafeAgentError::Io)?;
 
@@ -1618,9 +1620,9 @@ impl SkillManager {
     /// Create a versioned backup of the current skill state before changes.
     /// Saves to `<skill_dir>/.versions/<version>/`.
     pub fn snapshot_version(&self, name: &str) -> Result<String> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let manifest = self.read_manifest(&dir.join("skill.toml"))?;
         let version = if manifest.version.is_empty() {
@@ -1640,7 +1642,10 @@ impl SkillManager {
         std::fs::create_dir_all(&versions_dir).map_err(SafeAgentError::Io)?;
 
         // Copy relevant files (skip .versions, .venv, data, node_modules, __pycache__)
-        for entry in std::fs::read_dir(&dir).map_err(SafeAgentError::Io)?.flatten() {
+        for entry in std::fs::read_dir(&dir)
+            .map_err(SafeAgentError::Io)?
+            .flatten()
+        {
             let name = entry.file_name();
             let name_str = name.to_string_lossy();
             if matches!(
@@ -1664,9 +1669,9 @@ impl SkillManager {
 
     /// List available version snapshots for a skill.
     pub fn list_versions(&self, name: &str) -> Result<Vec<String>> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let versions_dir = dir.join(".versions");
         if !versions_dir.exists() {
@@ -1685,9 +1690,9 @@ impl SkillManager {
 
     /// Rollback a skill to a previous version snapshot.
     pub async fn rollback_version(&mut self, name: &str, version: &str) -> Result<()> {
-        let dir = self.find_skill_dir(name).ok_or_else(|| {
-            SafeAgentError::Config(format!("skill '{name}' not found"))
-        })?;
+        let dir = self
+            .find_skill_dir(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("skill '{name}' not found")))?;
 
         let snapshot_dir = dir.join(".versions").join(version);
         if !snapshot_dir.exists() {
@@ -1705,7 +1710,10 @@ impl SkillManager {
         }
 
         // Remove current files (except .versions, .venv, data, node_modules, skill.log)
-        for entry in std::fs::read_dir(&dir).map_err(SafeAgentError::Io)?.flatten() {
+        for entry in std::fs::read_dir(&dir)
+            .map_err(SafeAgentError::Io)?
+            .flatten()
+        {
             let ename = entry.file_name();
             let ename_str = ename.to_string_lossy();
             if matches!(
@@ -1723,7 +1731,10 @@ impl SkillManager {
         }
 
         // Copy snapshot files back
-        for entry in std::fs::read_dir(&snapshot_dir).map_err(SafeAgentError::Io)?.flatten() {
+        for entry in std::fs::read_dir(&snapshot_dir)
+            .map_err(SafeAgentError::Io)?
+            .flatten()
+        {
             let src = entry.path();
             let dst = dir.join(entry.file_name());
             if src.is_dir() {
@@ -1876,7 +1887,13 @@ fn read_manifest_blocking(path: &Path) -> Result<SkillManifest> {
 /// Sanitise a user-provided skill name to a filesystem-safe directory name.
 fn sanitize_skill_name(name: &str) -> String {
     name.chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect::<String>()
         .trim_matches('-')
         .to_lowercase()
@@ -1890,12 +1907,10 @@ fn infer_name_from_source(source: &str, location: &str) -> String {
             let base = location.rsplit('/').next().unwrap_or(location);
             base.trim_end_matches(".git").to_string()
         }
-        "path" => {
-            std::path::Path::new(location)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        }
+        "path" => std::path::Path::new(location)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default(),
         "url" => {
             let base = location.rsplit('/').next().unwrap_or(location);
             base.trim_end_matches(".tar.gz")
@@ -1966,7 +1981,10 @@ fn which_exists(cmd: &str) -> bool {
 /// Recursively copy a directory tree.
 fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()> {
     std::fs::create_dir_all(dst).map_err(SafeAgentError::Io)?;
-    for entry in std::fs::read_dir(src).map_err(SafeAgentError::Io)?.flatten() {
+    for entry in std::fs::read_dir(src)
+        .map_err(SafeAgentError::Io)?
+        .flatten()
+    {
         let src_path = entry.path();
         let dst_path = dst.join(entry.file_name());
         if src_path.is_dir() {

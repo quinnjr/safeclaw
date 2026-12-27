@@ -81,7 +81,10 @@ pub fn parse_llm_response(response: &str) -> ParsedResponse {
 
         // Advance past the closing ``` line
         let after_close = &body_region[close_pos..];
-        let line_end = after_close.find('\n').map(|p| p + 1).unwrap_or(after_close.len());
+        let line_end = after_close
+            .find('\n')
+            .map(|p| p + 1)
+            .unwrap_or(after_close.len());
         remaining = &body_region[close_pos + line_end..];
     }
 
@@ -157,7 +160,10 @@ fn parse_tool_call_json(json: &str) -> Option<ToolCall> {
         return None;
     }
 
-    let params = obj.get("params").cloned().unwrap_or(serde_json::Value::Object(Default::default()));
+    let params = obj
+        .get("params")
+        .cloned()
+        .unwrap_or(serde_json::Value::Object(Default::default()));
     let reasoning = obj
         .get("reasoning")
         .and_then(|v| v.as_str())

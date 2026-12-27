@@ -76,10 +76,7 @@ impl Tool for PlanTool {
             .get("objective")
             .and_then(|v| v.as_str())
             .unwrap_or_default();
-        let context = params
-            .get("context")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let context = params.get("context").and_then(|v| v.as_str()).unwrap_or("");
         let rounds = params
             .get("rounds")
             .and_then(|v| v.as_u64())
@@ -169,10 +166,7 @@ impl Tool for PlanTool {
                         full_transcript.push_str("\n\n---\n\n");
                     }
                     Err(e) => {
-                        let entry = format!(
-                            "**{} (round {round}):** [Error: {e}]",
-                            persona.name
-                        );
+                        let entry = format!("**{} (round {round}):** [Error: {e}]", persona.name);
                         discussion.push(entry);
                     }
                 }

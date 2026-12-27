@@ -24,7 +24,7 @@ mod users;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 use tracing::{error, info, warn};
 
 use crate::agent::Agent;
@@ -129,7 +129,9 @@ async fn main() {
         let new_path = format!("{}:{current_path}", local_bin.display());
         // SAFETY: Called during single-threaded startup before any tool
         // spawning or tunnel processes.
-        unsafe { std::env::set_var("PATH", &new_path); }
+        unsafe {
+            std::env::set_var("PATH", &new_path);
+        }
         info!(path = %local_bin.display(), "prepended ~/.local/bin to PATH");
     }
 
@@ -180,8 +182,7 @@ async fn main() {
                 servers = config.mcp.servers.len(),
                 "connecting to MCP servers via daimon bridge"
             );
-            let mcp_mgr =
-                bridge::McpManager::connect_all(&config.mcp.servers).await;
+            let mcp_mgr = bridge::McpManager::connect_all(&config.mcp.servers).await;
             info!(
                 servers = mcp_mgr.server_count(),
                 tools = mcp_mgr.total_tools(),
@@ -489,11 +490,7 @@ async fn main() {
 
     // Start Matrix sync polling (if enabled)
     let _matrix_shutdown = if let Some(ref mb) = matrix_backend {
-        let tx = messaging::matrix::start_sync(
-            mb.clone(),
-            config.matrix.clone(),
-            agent.clone(),
-        );
+        let tx = messaging::matrix::start_sync(mb.clone(), config.matrix.clone(), agent.clone());
         info!("Matrix sync polling started");
         Some(tx)
     } else {
@@ -511,9 +508,7 @@ async fn main() {
     }
 
     // Start ngrok tunnel (if enabled)
-    let tunnel_url = if config.tunnel.enabled
-        || crate::secrets::var("NGROK_AUTHTOKEN").is_ok()
-    {
+    let tunnel_url = if config.tunnel.enabled || crate::secrets::var("NGROK_AUTHTOKEN").is_ok() {
         let dash_port = config
             .dashboard_bind
             .rsplit(':')
@@ -595,7 +590,19 @@ async fn main() {
         let trash_clone = trash.clone();
         let installer = installer.clone();
         tokio::spawn(async move {
-            if let Err(e) = dashboard::serve(config, agent, db, db_read, shutdown_rx, tls, messaging_clone, trash_clone, installer).await {
+            if let Err(e) = dashboard::serve(
+                config,
+                agent,
+                db,
+                db_read,
+                shutdown_rx,
+                tls,
+                messaging_clone,
+                trash_clone,
+                installer,
+            )
+            .await
+            {
                 error!("dashboard error: {e}");
                 // If the dashboard (ACME cert acquisition) fails, kill the
                 // entire process so the container restarts.
@@ -670,7 +677,9 @@ fn build_tool_registry(
 
     // Always register core tools
     if config.tools.exec.enabled {
-        registry.register(Box::new(exec::ExecTool::new(config.tools.exec.timeout_secs)));
+        registry.register(Box::new(exec::ExecTool::new(
+            config.tools.exec.timeout_secs,
+        )));
     }
 
     registry.register(Box::new(process::ProcessTool::new()));
@@ -681,7 +690,9 @@ fn build_tool_registry(
     registry.register(Box::new(file::ApplyPatchTool));
 
     if config.tools.web.enabled {
-        registry.register(Box::new(web::WebSearchTool::new(config.tools.web.max_results)));
+        registry.register(Box::new(web::WebSearchTool::new(
+            config.tools.web.max_results,
+        )));
         registry.register(Box::new(web::WebFetchTool));
     }
 
@@ -745,8 +756,7 @@ fn build_tool_registry(
 async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
     info!("running pre-flight checks...");
 
-    let backend = std::env::var("LLM_BACKEND")
-        .unwrap_or_else(|_| config.llm.backend.clone());
+    let backend = std::env::var("LLM_BACKEND").unwrap_or_else(|_| config.llm.backend.clone());
 
     info!("config: OK");
     info!("  agent_name: {}", config.agent_name);
@@ -776,8 +786,8 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
             }
         }
         "codex" => {
-            let codex_bin = std::env::var("CODEX_BIN")
-                .unwrap_or_else(|_| config.llm.codex_bin.clone());
+            let codex_bin =
+                std::env::var("CODEX_BIN").unwrap_or_else(|_| config.llm.codex_bin.clone());
 
             match tokio::process::Command::new(&codex_bin)
                 .arg("--version")
@@ -802,8 +812,8 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
             }
         }
         "gemini" => {
-            let gemini_bin = std::env::var("GEMINI_BIN")
-                .unwrap_or_else(|_| config.llm.gemini_bin.clone());
+            let gemini_bin =
+                std::env::var("GEMINI_BIN").unwrap_or_else(|_| config.llm.gemini_bin.clone());
 
             match tokio::process::Command::new(&gemini_bin)
                 .arg("--version")
@@ -828,8 +838,8 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
             }
         }
         "aider" => {
-            let aider_bin = std::env::var("AIDER_BIN")
-                .unwrap_or_else(|_| config.llm.aider_bin.clone());
+            let aider_bin =
+                std::env::var("AIDER_BIN").unwrap_or_else(|_| config.llm.aider_bin.clone());
 
             match tokio::process::Command::new(&aider_bin)
                 .arg("--version")
@@ -849,8 +859,8 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
             }
         }
         "local" => {
-            let model_path = std::env::var("MODEL_PATH")
-                .unwrap_or_else(|_| config.llm.model_path.clone());
+            let model_path =
+                std::env::var("MODEL_PATH").unwrap_or_else(|_| config.llm.model_path.clone());
 
             if model_path.is_empty() {
                 error!("MODEL_PATH: NOT SET (required for local backend)");
@@ -885,8 +895,8 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
 
         match provider {
             "ngrok" => {
-                let ngrok_bin = std::env::var("NGROK_BIN")
-                    .unwrap_or_else(|_| config.tunnel.ngrok.bin.clone());
+                let ngrok_bin =
+                    std::env::var("NGROK_BIN").unwrap_or_else(|_| config.tunnel.ngrok.bin.clone());
 
                 match tokio::process::Command::new(&ngrok_bin)
                     .arg("version")
@@ -911,11 +921,15 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
                 }
             }
             "cloudflare" => {
-                let static_url = std::env::var("CLOUDFLARE_TUNNEL_URL").ok()
+                let static_url = std::env::var("CLOUDFLARE_TUNNEL_URL")
+                    .ok()
                     .filter(|u| !u.is_empty())
                     .or_else(|| {
-                        if config.tunnel.cloudflare.url.is_empty() { None }
-                        else { Some(config.tunnel.cloudflare.url.clone()) }
+                        if config.tunnel.cloudflare.url.is_empty() {
+                            None
+                        } else {
+                            Some(config.tunnel.cloudflare.url.clone())
+                        }
                     });
 
                 if let Some(url) = static_url {
@@ -949,11 +963,15 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
                 }
             }
             "tailscale" => {
-                let static_url = std::env::var("TAILSCALE_TUNNEL_URL").ok()
+                let static_url = std::env::var("TAILSCALE_TUNNEL_URL")
+                    .ok()
                     .filter(|u| !u.is_empty())
                     .or_else(|| {
-                        if config.tunnel.tailscale.url.is_empty() { None }
-                        else { Some(config.tunnel.tailscale.url.clone()) }
+                        if config.tunnel.tailscale.url.is_empty() {
+                            None
+                        } else {
+                            Some(config.tunnel.tailscale.url.clone())
+                        }
                     });
 
                 if let Some(url) = static_url {
@@ -996,7 +1014,14 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
         info!("ACME TLS: enabled");
         info!("  domains: {:?}", tls.acme_domains);
         info!("  email: {}", tls.acme_email);
-        info!("  environment: {}", if tls.acme_production { "production" } else { "staging" });
+        info!(
+            "  environment: {}",
+            if tls.acme_production {
+                "production"
+            } else {
+                "staging"
+            }
+        );
         info!("  port: {}", tls.acme_port);
         match acme::validate_acme_config(&tls) {
             Ok(()) => info!("ACME config: OK"),
@@ -1005,7 +1030,6 @@ async fn run_checks(config: &Config, _sandbox: &SandboxedFs) {
     } else {
         info!("ACME TLS: disabled");
     }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -1057,9 +1081,8 @@ fn ensure_claude_md(data_dir: &std::path::Path) {
         String::new()
     };
 
-    let content = format!(
-        "{CLAUDE_MD_BEGIN}\n{CLAUDE_MD_SYSTEM_RULES}\n{CLAUDE_MD_END}\n{user_section}"
-    );
+    let content =
+        format!("{CLAUDE_MD_BEGIN}\n{CLAUDE_MD_SYSTEM_RULES}\n{CLAUDE_MD_END}\n{user_section}");
 
     match std::fs::write(&path, content.trim_end().to_owned() + "\n") {
         Ok(()) => info!(path = %path.display(), "CLAUDE.md updated"),

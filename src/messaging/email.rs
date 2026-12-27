@@ -344,9 +344,7 @@ fn parse_gmail_message(detail: &serde_json::Value) -> Email {
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
-    let is_read = !label_ids
-        .iter()
-        .any(|l| l.as_str() == Some("UNREAD"));
+    let is_read = !label_ids.iter().any(|l| l.as_str() == Some("UNREAD"));
 
     Email {
         id: detail
@@ -405,9 +403,6 @@ fn parse_graph_message(msg: &serde_json::Value) -> Email {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string(),
-        is_read: msg
-            .get("isRead")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true),
+        is_read: msg.get("isRead").and_then(|v| v.as_bool()).unwrap_or(true),
     }
 }

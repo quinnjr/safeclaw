@@ -50,7 +50,6 @@ impl UserRole {
     pub fn can_chat(&self) -> bool {
         matches!(self, Self::Admin | Self::User)
     }
-
 }
 
 impl std::fmt::Display for UserRole {
@@ -129,7 +128,13 @@ impl UserManager {
     }
 
     /// Create a new user. Returns the created user.
-    pub async fn create(&self, username: &str, display_name: &str, role: UserRole, password: &str) -> Result<User> {
+    pub async fn create(
+        &self,
+        username: &str,
+        display_name: &str,
+        role: UserRole,
+        password: &str,
+    ) -> Result<User> {
         let db = self.db.lock().await;
 
         // Check for duplicates
@@ -139,7 +144,9 @@ impl UserManager {
             |row| row.get(0),
         )?;
         if exists {
-            return Err(SafeAgentError::Config(format!("user '{username}' already exists")));
+            return Err(SafeAgentError::Config(format!(
+                "user '{username}' already exists"
+            )));
         }
 
         let id = uuid::Uuid::new_v4().to_string();
@@ -337,23 +344,43 @@ impl UserManager {
     }
 
     /// Update a user's profile fields.
-    pub async fn update(&self, user_id: &str, display_name: Option<&str>, role: Option<UserRole>, email: Option<&str>, enabled: Option<bool>) -> Result<User> {
+    pub async fn update(
+        &self,
+        user_id: &str,
+        display_name: Option<&str>,
+        role: Option<UserRole>,
+        email: Option<&str>,
+        enabled: Option<bool>,
+    ) -> Result<User> {
         let db = self.db.lock().await;
 
         if let Some(name) = display_name {
             let enc_name = self.enc.encrypt(name);
-            db.execute("UPDATE users SET display_name = ?1, updated_at = datetime('now') WHERE id = ?2", rusqlite::params![enc_name, user_id])?;
+            db.execute(
+                "UPDATE users SET display_name = ?1, updated_at = datetime('now') WHERE id = ?2",
+                rusqlite::params![enc_name, user_id],
+            )?;
         }
         if let Some(r) = role {
-            db.execute("UPDATE users SET role = ?1, updated_at = datetime('now') WHERE id = ?2", rusqlite::params![r.as_str(), user_id])?;
+            db.execute(
+                "UPDATE users SET role = ?1, updated_at = datetime('now') WHERE id = ?2",
+                rusqlite::params![r.as_str(), user_id],
+            )?;
         }
         if let Some(e) = email {
             let enc_email = self.enc.encrypt(e);
-            let blind = if e.is_empty() { String::new() } else { self.enc.blind_index(e) };
+            let blind = if e.is_empty() {
+                String::new()
+            } else {
+                self.enc.blind_index(e)
+            };
             db.execute("UPDATE users SET email = ?1, email_blind = ?2, updated_at = datetime('now') WHERE id = ?3", rusqlite::params![enc_email, blind, user_id])?;
         }
         if let Some(en) = enabled {
-            db.execute("UPDATE users SET enabled = ?1, updated_at = datetime('now') WHERE id = ?2", rusqlite::params![en as i32, user_id])?;
+            db.execute(
+                "UPDATE users SET enabled = ?1, updated_at = datetime('now') WHERE id = ?2",
+                rusqlite::params![en as i32, user_id],
+            )?;
         }
 
         self.get_by_id_sync(&db, user_id)
@@ -534,18 +561,21 @@ impl UserManager {
             recovery_codes: Option<String>,
         }
 
-        let rows: Vec<Row> = stmt.query_map([], |row| {
-            Ok(Row {
-                id: row.get(0)?,
-                display_name: row.get(1)?,
-                email: row.get(2)?,
-                password_hash: row.get(3)?,
-                telegram_id: row.get(4)?,
-                whatsapp_id: row.get(5)?,
-                totp_secret: row.get(6)?,
-                recovery_codes: row.get(7)?,
-            })
-        })?.filter_map(|r| r.ok()).collect();
+        let rows: Vec<Row> = stmt
+            .query_map([], |row| {
+                Ok(Row {
+                    id: row.get(0)?,
+                    display_name: row.get(1)?,
+                    email: row.get(2)?,
+                    password_hash: row.get(3)?,
+                    telegram_id: row.get(4)?,
+                    whatsapp_id: row.get(5)?,
+                    totp_secret: row.get(6)?,
+                    recovery_codes: row.get(7)?,
+                })
+            })?
+            .filter_map(|r| r.ok())
+            .collect();
 
         let mut migrated = 0usize;
 
@@ -628,9 +658,16 @@ impl UserManager {
                      totp_secret=?9, recovery_codes=?10
                      WHERE id=?11",
                     rusqlite::params![
-                        enc_display, enc_email, email_blind, enc_pw,
-                        enc_tid, tid_blind, enc_wid, wid_blind,
-                        enc_totp, enc_recovery,
+                        enc_display,
+                        enc_email,
+                        email_blind,
+                        enc_pw,
+                        enc_tid,
+                        tid_blind,
+                        enc_wid,
+                        wid_blind,
+                        enc_totp,
+                        enc_recovery,
                         row.id,
                     ],
                 )?;
@@ -698,7 +735,9 @@ impl RawUser {
     fn decrypt(self, enc: &FieldEncryptor) -> User {
         let display_name = enc.decrypt(&self.display_name).unwrap_or(self.display_name);
         let email = enc.decrypt(&self.email).unwrap_or(self.email);
-        let password_hash = enc.decrypt(&self.password_hash).unwrap_or(self.password_hash);
+        let password_hash = enc
+            .decrypt(&self.password_hash)
+            .unwrap_or(self.password_hash);
         let whatsapp_id = self.whatsapp_id.map(|v| enc.decrypt(&v).unwrap_or(v));
         let imessage_id = self.imessage_id.map(|v| enc.decrypt(&v).unwrap_or(v));
         let twilio_number = self.twilio_number.map(|v| enc.decrypt(&v).unwrap_or(v));
@@ -751,7 +790,10 @@ mod tests {
     async fn create_and_get_user() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        let user = mgr.create("alice", "Alice", UserRole::User, "pass123").await.unwrap();
+        let user = mgr
+            .create("alice", "Alice", UserRole::User, "pass123")
+            .await
+            .unwrap();
         assert_eq!(user.username, "alice");
         assert_eq!(user.display_name, "Alice");
         assert!(matches!(user.role, UserRole::User));
@@ -765,7 +807,9 @@ mod tests {
     async fn duplicate_username_fails() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        mgr.create("bob", "Bob", UserRole::User, "pw").await.unwrap();
+        mgr.create("bob", "Bob", UserRole::User, "pw")
+            .await
+            .unwrap();
         let result = mgr.create("bob", "Bob2", UserRole::Admin, "pw2").await;
         assert!(result.is_err());
     }
@@ -774,7 +818,9 @@ mod tests {
     async fn authenticate_valid() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        mgr.create("carol", "Carol", UserRole::Admin, "secret").await.unwrap();
+        mgr.create("carol", "Carol", UserRole::Admin, "secret")
+            .await
+            .unwrap();
         let user = mgr.authenticate("carol", "secret").await;
         assert!(user.is_some());
         assert_eq!(user.unwrap().username, "carol");
@@ -784,7 +830,9 @@ mod tests {
     async fn authenticate_wrong_password() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        mgr.create("dave", "Dave", UserRole::User, "pass").await.unwrap();
+        mgr.create("dave", "Dave", UserRole::User, "pass")
+            .await
+            .unwrap();
         assert!(mgr.authenticate("dave", "wrong").await.is_none());
     }
 
@@ -792,8 +840,13 @@ mod tests {
     async fn authenticate_disabled_user() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        let user = mgr.create("eve", "Eve", UserRole::User, "pw").await.unwrap();
-        mgr.update(&user.id, None, None, None, Some(false)).await.unwrap();
+        let user = mgr
+            .create("eve", "Eve", UserRole::User, "pw")
+            .await
+            .unwrap();
+        mgr.update(&user.id, None, None, None, Some(false))
+            .await
+            .unwrap();
         assert!(mgr.authenticate("eve", "pw").await.is_none());
     }
 
@@ -801,7 +854,10 @@ mod tests {
     async fn link_telegram() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        let user = mgr.create("frank", "Frank", UserRole::User, "pw").await.unwrap();
+        let user = mgr
+            .create("frank", "Frank", UserRole::User, "pw")
+            .await
+            .unwrap();
         mgr.link_telegram(&user.id, 12345678).await.unwrap();
         let found = mgr.get_by_telegram_id(12345678).await;
         assert!(found.is_some());
@@ -812,7 +868,10 @@ mod tests {
     async fn link_whatsapp() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        let user = mgr.create("grace", "Grace", UserRole::User, "pw").await.unwrap();
+        let user = mgr
+            .create("grace", "Grace", UserRole::User, "pw")
+            .await
+            .unwrap();
         mgr.link_whatsapp(&user.id, "+15551234567").await.unwrap();
         let found = mgr.get_by_whatsapp_id("+15551234567").await;
         assert!(found.is_some());
@@ -834,8 +893,20 @@ mod tests {
     async fn update_user() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        let user = mgr.create("heidi", "Heidi", UserRole::User, "pw").await.unwrap();
-        let updated = mgr.update(&user.id, Some("Heidi Updated"), Some(UserRole::Admin), None, None).await.unwrap();
+        let user = mgr
+            .create("heidi", "Heidi", UserRole::User, "pw")
+            .await
+            .unwrap();
+        let updated = mgr
+            .update(
+                &user.id,
+                Some("Heidi Updated"),
+                Some(UserRole::Admin),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
         assert_eq!(updated.display_name, "Heidi Updated");
         assert!(matches!(updated.role, UserRole::Admin));
     }
@@ -844,7 +915,10 @@ mod tests {
     async fn delete_user() {
         let db = test_db();
         let mgr = UserManager::new(db, test_encryptor());
-        let user = mgr.create("ivan", "Ivan", UserRole::User, "pw").await.unwrap();
+        let user = mgr
+            .create("ivan", "Ivan", UserRole::User, "pw")
+            .await
+            .unwrap();
         mgr.delete(&user.id).await.unwrap();
         assert!(mgr.get_by_username("ivan").await.is_none());
     }

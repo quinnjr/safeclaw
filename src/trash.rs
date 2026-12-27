@@ -275,15 +275,12 @@ impl TrashManager {
     fn get_entry(&self, id: &str) -> Result<TrashEntry> {
         // Prevent path traversal
         if id.contains('/') || id.contains('\\') || id.contains("..") {
-            return Err(SafeAgentError::SandboxViolation(
-                "invalid trash ID".into(),
-            ));
+            return Err(SafeAgentError::SandboxViolation("invalid trash ID".into()));
         }
 
         let meta_path = self.meta_dir.join(format!("{id}.json"));
-        let content = std::fs::read_to_string(&meta_path).map_err(|_| {
-            SafeAgentError::Config(format!("trash entry not found: {id}"))
-        })?;
+        let content = std::fs::read_to_string(&meta_path)
+            .map_err(|_| SafeAgentError::Config(format!("trash entry not found: {id}")))?;
 
         serde_json::from_str(&content)
             .map_err(|e| SafeAgentError::Config(format!("corrupt trash entry: {e}")))
@@ -536,7 +533,12 @@ mod tests {
         assert!(!test_file.exists());
         let trash_root = base.join("trash");
         assert!(trash_root.join("files").join(&entry.id).exists());
-        assert!(trash_root.join("meta").join(format!("{}.json", entry.id)).exists());
+        assert!(
+            trash_root
+                .join("meta")
+                .join(format!("{}.json", entry.id))
+                .exists()
+        );
 
         std::fs::remove_dir_all(&base).ok();
     }
@@ -593,7 +595,10 @@ mod tests {
         let restored = mgr.restore(&entry.id).unwrap();
         assert_eq!(restored.original_path, original.to_string_lossy());
         assert!(original.exists());
-        assert_eq!(std::fs::read_to_string(&original).unwrap(), "restored content");
+        assert_eq!(
+            std::fs::read_to_string(&original).unwrap(),
+            "restored content"
+        );
 
         std::fs::remove_dir_all(&base).ok();
     }

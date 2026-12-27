@@ -36,11 +36,7 @@ pub struct ScoredResult {
 }
 
 impl EmbeddingEngine {
-    pub fn new(
-        db: Arc<Mutex<Connection>>,
-        ollama_host: &str,
-        model: &str,
-    ) -> Option<Self> {
+    pub fn new(db: Arc<Mutex<Connection>>, ollama_host: &str, model: &str) -> Option<Self> {
         if model.is_empty() {
             return None;
         }
@@ -80,9 +76,13 @@ impl EmbeddingEngine {
             input: vec![text.to_string()],
         };
 
-        let resp = self.client.post(&url).json(&body).send().await.map_err(|e| {
-            SafeAgentError::Llm(format!("embedding request failed: {e}"))
-        })?;
+        let resp = self
+            .client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| SafeAgentError::Llm(format!("embedding request failed: {e}")))?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -92,9 +92,10 @@ impl EmbeddingEngine {
             )));
         }
 
-        let embed_resp: EmbedResponse = resp.json().await.map_err(|e| {
-            SafeAgentError::Llm(format!("failed to parse embedding response: {e}"))
-        })?;
+        let embed_resp: EmbedResponse = resp
+            .json()
+            .await
+            .map_err(|e| SafeAgentError::Llm(format!("failed to parse embedding response: {e}")))?;
 
         embed_resp
             .embeddings
@@ -124,7 +125,10 @@ impl EmbeddingEngine {
     /// Generate and store an embedding for archival memory content.
     pub async fn embed_archival(&self, entry_id: i64, content: &str) -> Result<()> {
         match self.embed_text(content).await {
-            Ok(vec) => self.store_embedding("archival_memory", entry_id, &vec).await,
+            Ok(vec) => {
+                self.store_embedding("archival_memory", entry_id, &vec)
+                    .await
+            }
             Err(e) => {
                 warn!(entry_id, err = %e, "failed to embed archival entry");
                 Err(e)
@@ -133,7 +137,12 @@ impl EmbeddingEngine {
     }
 
     /// Generate and store an embedding for a knowledge node.
-    pub async fn embed_knowledge_node(&self, node_id: i64, label: &str, content: &str) -> Result<()> {
+    pub async fn embed_knowledge_node(
+        &self,
+        node_id: i64,
+        label: &str,
+        content: &str,
+    ) -> Result<()> {
         let text = if content.is_empty() {
             label.to_string()
         } else {
@@ -163,9 +172,7 @@ impl EmbeddingEngine {
         )?;
 
         let rows: Vec<(i64, Vec<u8>)> = stmt
-            .query_map([source_table], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?
+            .query_map([source_table], |row| Ok((row.get(0)?, row.get(1)?)))?
             .filter_map(|r| r.ok())
             .collect();
 
@@ -186,7 +193,11 @@ impl EmbeddingEngine {
             })
             .collect();
 
-        scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        scored.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         scored.truncate(limit);
 
         debug!(
@@ -243,11 +254,7 @@ fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     }
 
     let denom = norm_a.sqrt() * norm_b.sqrt();
-    if denom == 0.0 {
-        0.0
-    } else {
-        dot / denom
-    }
+    if denom == 0.0 { 0.0 } else { dot / denom }
 }
 
 #[cfg(test)]

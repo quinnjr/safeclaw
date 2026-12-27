@@ -1,6 +1,6 @@
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::Json;
 use serde::{Deserialize, Serialize};
 use tracing::{error, info};
 
@@ -44,21 +44,22 @@ pub async fn incoming(
 
     // Group message gating: only respond if mentioned or replied to
     if body.is_group && !body.is_mentioned {
-        return (
-            StatusCode::OK,
-            Json(IncomingResponse { reply: None }),
-        );
+        return (StatusCode::OK, Json(IncomingResponse { reply: None }));
     }
 
     // Look up user by platform identity for multi-user routing
     let user_ctx = match body.platform.as_str() {
-        "whatsapp" => {
-            state.agent.user_manager.get_by_whatsapp_id(&body.sender).await
-                .map(|u| crate::users::UserContext::from_user(&u, "whatsapp"))
-        }
+        "whatsapp" => state
+            .agent
+            .user_manager
+            .get_by_whatsapp_id(&body.sender)
+            .await
+            .map(|u| crate::users::UserContext::from_user(&u, "whatsapp")),
         "telegram" => {
             // sender might be a chat_id string — try parsing as i64
-            body.sender.parse::<i64>().ok()
+            body.sender
+                .parse::<i64>()
+                .ok()
                 .and_then(|_id| {
                     // Use a blocking approach since we're already in an async context
                     // but get_by_telegram_id is also async
@@ -66,29 +67,41 @@ pub async fn incoming(
                 })
                 .map(|u| crate::users::UserContext::from_user(&u, "telegram"))
         }
-        "imessage" => {
-            state.agent.user_manager.get_by_imessage_id(&body.sender).await
-                .map(|u| crate::users::UserContext::from_user(&u, "imessage"))
-        }
-        "android_sms" => {
-            state.agent.user_manager.get_by_android_sms_id(&body.sender).await
-                .map(|u| crate::users::UserContext::from_user(&u, "android_sms"))
-        }
-        "discord" => {
-            state.agent.user_manager.get_by_discord_id(&body.sender).await
-                .map(|u| crate::users::UserContext::from_user(&u, "discord"))
-        }
-        "signal" => {
-            state.agent.user_manager.get_by_signal_id(&body.sender).await
-                .map(|u| crate::users::UserContext::from_user(&u, "signal"))
-        }
+        "imessage" => state
+            .agent
+            .user_manager
+            .get_by_imessage_id(&body.sender)
+            .await
+            .map(|u| crate::users::UserContext::from_user(&u, "imessage")),
+        "android_sms" => state
+            .agent
+            .user_manager
+            .get_by_android_sms_id(&body.sender)
+            .await
+            .map(|u| crate::users::UserContext::from_user(&u, "android_sms")),
+        "discord" => state
+            .agent
+            .user_manager
+            .get_by_discord_id(&body.sender)
+            .await
+            .map(|u| crate::users::UserContext::from_user(&u, "discord")),
+        "signal" => state
+            .agent
+            .user_manager
+            .get_by_signal_id(&body.sender)
+            .await
+            .map(|u| crate::users::UserContext::from_user(&u, "signal")),
         _ => None,
     };
 
     // For telegram, we need a separate async lookup
     let user_ctx = if user_ctx.is_none() && body.platform == "telegram" {
         if let Ok(tg_id) = body.sender.parse::<i64>() {
-            state.agent.user_manager.get_by_telegram_id(tg_id).await
+            state
+                .agent
+                .user_manager
+                .get_by_telegram_id(tg_id)
+                .await
                 .map(|u| crate::users::UserContext::from_user(&u, "telegram"))
         } else {
             None
@@ -105,7 +118,11 @@ pub async fn incoming(
     };
 
     // Send the message to the agent for processing
-    match state.agent.handle_message_as(&clean_text, user_ctx.as_ref()).await {
+    match state
+        .agent
+        .handle_message_as(&clean_text, user_ctx.as_ref())
+        .await
+    {
         Ok(reply) => {
             // Also send the reply back through the platform's backend
             if let Some(backend) = state.messaging.get(&body.platform) {
@@ -172,9 +189,7 @@ pub struct WhatsAppStatus {
     pub details: Option<serde_json::Value>,
 }
 
-pub async fn whatsapp_status(
-    State(state): State<DashState>,
-) -> Json<WhatsAppStatus> {
+pub async fn whatsapp_status(State(state): State<DashState>) -> Json<WhatsAppStatus> {
     if !state.config.whatsapp.enabled {
         return Json(WhatsAppStatus {
             enabled: false,
@@ -191,7 +206,12 @@ pub async fn whatsapp_status(
         state.config.whatsapp.bridge_port
     );
 
-    match client.get(&bridge_url).timeout(std::time::Duration::from_secs(3)).send().await {
+    match client
+        .get(&bridge_url)
+        .timeout(std::time::Duration::from_secs(3))
+        .send()
+        .await
+    {
         Ok(resp) => {
             if let Ok(body) = resp.json::<serde_json::Value>().await {
                 let status_str = body
@@ -199,7 +219,10 @@ pub async fn whatsapp_status(
                     .and_then(|v| v.as_str())
                     .unwrap_or("unknown")
                     .to_string();
-                let qr = body.get("qr").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let qr = body
+                    .get("qr")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
 
                 Json(WhatsAppStatus {
                     enabled: true,
@@ -229,20 +252,20 @@ pub async fn whatsapp_status(
 // GET /api/messaging/whatsapp/qr
 // ---------------------------------------------------------------------------
 
-pub async fn whatsapp_qr(
-    State(state): State<DashState>,
-) -> (StatusCode, String) {
+pub async fn whatsapp_qr(State(state): State<DashState>) -> (StatusCode, String) {
     if !state.config.whatsapp.enabled {
         return (StatusCode::NOT_FOUND, "WhatsApp not enabled".to_string());
     }
 
     let client = reqwest::Client::new();
-    let bridge_url = format!(
-        "http://127.0.0.1:{}/qr",
-        state.config.whatsapp.bridge_port
-    );
+    let bridge_url = format!("http://127.0.0.1:{}/qr", state.config.whatsapp.bridge_port);
 
-    match client.get(&bridge_url).timeout(std::time::Duration::from_secs(3)).send().await {
+    match client
+        .get(&bridge_url)
+        .timeout(std::time::Duration::from_secs(3))
+        .send()
+        .await
+    {
         Ok(resp) => {
             let body = resp.text().await.unwrap_or_default();
             (StatusCode::OK, body)
@@ -264,9 +287,7 @@ pub struct PlatformInfo {
     pub connected: bool,
 }
 
-pub async fn list_platforms(
-    State(state): State<DashState>,
-) -> Json<Vec<PlatformInfo>> {
+pub async fn list_platforms(State(state): State<DashState>) -> Json<Vec<PlatformInfo>> {
     let mut platforms = Vec::new();
 
     if state.config.telegram.enabled {
@@ -354,15 +375,19 @@ pub struct MessagingConfigResponse {
     pub active_platforms: Vec<String>,
 }
 
-pub async fn messaging_config(
-    State(state): State<DashState>,
-) -> Json<MessagingConfigResponse> {
+pub async fn messaging_config(State(state): State<DashState>) -> Json<MessagingConfigResponse> {
     let has_token = crate::secrets::var("TELEGRAM_BOT_TOKEN").is_ok();
     let tg_connected = state.messaging.get("telegram").is_some();
-    let tg_primary = state.messaging.primary_channel("telegram").map(|s| s.to_string());
+    let tg_primary = state
+        .messaging
+        .primary_channel("telegram")
+        .map(|s| s.to_string());
 
     let wa_connected = state.messaging.get("whatsapp").is_some();
-    let wa_primary = state.messaging.primary_channel("whatsapp").map(|s| s.to_string());
+    let wa_primary = state
+        .messaging
+        .primary_channel("whatsapp")
+        .map(|s| s.to_string());
 
     // Query bridge status if WhatsApp is enabled
     let (bridge_status, qr, connected_number) = if state.config.whatsapp.enabled {
@@ -371,12 +396,27 @@ pub async fn messaging_config(
             "http://127.0.0.1:{}/status",
             state.config.whatsapp.bridge_port
         );
-        match client.get(&bridge_url).timeout(std::time::Duration::from_secs(3)).send().await {
+        match client
+            .get(&bridge_url)
+            .timeout(std::time::Duration::from_secs(3))
+            .send()
+            .await
+        {
             Ok(resp) => {
                 if let Ok(body) = resp.json::<serde_json::Value>().await {
-                    let st = body.get("state").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
-                    let q = body.get("qr").and_then(|v| v.as_str()).map(|s| s.to_string());
-                    let num = body.get("number").and_then(|v| v.as_str()).map(|s| s.to_string());
+                    let st = body
+                        .get("state")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown")
+                        .to_string();
+                    let q = body
+                        .get("qr")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string());
+                    let num = body
+                        .get("number")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string());
                     (st, q, num)
                 } else {
                     ("error".to_string(), None, None)
@@ -407,7 +447,12 @@ pub async fn messaging_config(
             qr,
             connected_number,
         },
-        active_platforms: state.messaging.platforms().into_iter().map(|s| s.to_string()).collect(),
+        active_platforms: state
+            .messaging
+            .platforms()
+            .into_iter()
+            .map(|s| s.to_string())
+            .collect(),
     })
 }
 
@@ -454,10 +499,7 @@ pub async fn twilio_incoming(
             }
 
             // Return TwiML empty response (Twilio expects XML)
-            (
-                StatusCode::OK,
-                "<Response></Response>".to_string(),
-            )
+            (StatusCode::OK, "<Response></Response>".to_string())
         }
         Err(e) => {
             error!("agent handle_message failed: {e}");

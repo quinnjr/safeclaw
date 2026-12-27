@@ -141,13 +141,21 @@ impl OllamaEngine {
 
         let url = format!("{}/api/chat", self.base_url);
 
-        let image_b64s: Vec<String> = ctx.images.iter().map(|img| {
-            if img.data_b64.starts_with("data:") {
-                img.data_b64.split(',').nth(1).unwrap_or(&img.data_b64).to_string()
-            } else {
-                img.data_b64.clone()
-            }
-        }).collect();
+        let image_b64s: Vec<String> = ctx
+            .images
+            .iter()
+            .map(|img| {
+                if img.data_b64.starts_with("data:") {
+                    img.data_b64
+                        .split(',')
+                        .nth(1)
+                        .unwrap_or(&img.data_b64)
+                        .to_string()
+                } else {
+                    img.data_b64.clone()
+                }
+            })
+            .collect();
 
         let body = ChatRequest {
             model: self.model.clone(),
@@ -183,9 +191,7 @@ impl OllamaEngine {
             .json(&body)
             .send()
             .await
-            .map_err(|e| {
-                SafeAgentError::Llm(format!("Ollama request failed: {e}"))
-            })?;
+            .map_err(|e| SafeAgentError::Llm(format!("Ollama request failed: {e}")))?;
 
         let status = resp.status();
 
@@ -197,9 +203,10 @@ impl OllamaEngine {
             )));
         }
 
-        let chat_resp: ChatResponse = resp.json().await.map_err(|e| {
-            SafeAgentError::Llm(format!("failed to parse Ollama response: {e}"))
-        })?;
+        let chat_resp: ChatResponse = resp
+            .json()
+            .await
+            .map_err(|e| SafeAgentError::Llm(format!("failed to parse Ollama response: {e}")))?;
 
         if let (Some(eval_count), Some(eval_duration)) =
             (chat_resp.eval_count, chat_resp.eval_duration)
@@ -231,9 +238,7 @@ impl OllamaEngine {
         );
 
         if response.is_empty() {
-            return Err(SafeAgentError::Llm(
-                "Ollama returned empty response".into(),
-            ));
+            return Err(SafeAgentError::Llm("Ollama returned empty response".into()));
         }
 
         Ok(response)
