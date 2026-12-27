@@ -1,0 +1,17 @@
+name: Scratch clippy fix
+on:
+  push:
+    branches: [scratch/clippy-fix]
+permissions:
+  contents: read
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo clippy --fix --all-targets --allow-dirty || true
+      - run: cargo fmt --all
+      - run: git --no-pager diff --no-color -- src
