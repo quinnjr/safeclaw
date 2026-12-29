@@ -56,7 +56,9 @@ impl CapabilityChecker {
         // Check if tool is entirely blocked
         if self.blocked_tools.contains(tool_name) {
             warn!(tool = %tool_name, "blocked tool invocation");
-            return CapabilityVerdict::Blocked(format!("tool '{tool_name}' is blocked by security policy"));
+            return CapabilityVerdict::Blocked(format!(
+                "tool '{tool_name}' is blocked by security policy"
+            ));
         }
 
         // Check fine-grained capabilities
@@ -84,9 +86,7 @@ impl CapabilityChecker {
     pub fn check_or_error(&self, tool_name: &str, params: &serde_json::Value) -> Result<()> {
         match self.check(tool_name, params) {
             CapabilityVerdict::Allowed => Ok(()),
-            CapabilityVerdict::Blocked(msg) => {
-                Err(SafeAgentError::PermissionDenied(msg))
-            }
+            CapabilityVerdict::Blocked(msg) => Err(SafeAgentError::PermissionDenied(msg)),
             CapabilityVerdict::CapabilityDenied {
                 tool,
                 operation,
@@ -114,41 +114,29 @@ fn infer_operation(tool_name: &str, params: &serde_json::Value) -> String {
     match tool_name {
         "exec" => {
             // Extract the command name from the `command` parameter
-            let cmd = params
-                .get("command")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            cmd.split_whitespace()
-                .next()
-                .unwrap_or("")
-                .to_string()
+            let cmd = params.get("command").and_then(|v| v.as_str()).unwrap_or("");
+            cmd.split_whitespace().next().unwrap_or("").to_string()
         }
         "read_file" => "read".to_string(),
         "write_file" | "edit_file" | "apply_patch" => "write".to_string(),
         "delete_file" => "delete".to_string(),
         "web_search" => "search".to_string(),
         "web_fetch" => "fetch".to_string(),
-        "cron" => {
-            params
-                .get("action")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string()
-        }
-        "goal" => {
-            params
-                .get("action")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string()
-        }
-        "message" => {
-            params
-                .get("action")
-                .and_then(|v| v.as_str())
-                .unwrap_or("send")
-                .to_string()
-        }
+        "cron" => params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        "goal" => params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        "message" => params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or("send")
+            .to_string(),
         _ => String::new(),
     }
 }
@@ -157,15 +145,17 @@ fn infer_operation(tool_name: &str, params: &serde_json::Value) -> String {
 mod tests {
     use super::*;
 
-    fn make_config(
-        blocked: Vec<&str>,
-        caps: Vec<(&str, Vec<&str>)>,
-    ) -> SecurityConfig {
+    fn make_config(blocked: Vec<&str>, caps: Vec<(&str, Vec<&str>)>) -> SecurityConfig {
         SecurityConfig {
             blocked_tools: blocked.into_iter().map(|s| s.to_string()).collect(),
             tool_capabilities: caps
                 .into_iter()
-                .map(|(k, v)| (k.to_string(), v.into_iter().map(|s| s.to_string()).collect()))
+                .map(|(k, v)| {
+                    (
+                        k.to_string(),
+                        v.into_iter().map(|s| s.to_string()).collect(),
+                    )
+                })
                 .collect(),
             ..SecurityConfig::default()
         }
@@ -206,7 +196,9 @@ mod tests {
         let config = make_config(vec![], vec![("exec", vec!["ls", "cat"])]);
         let checker = CapabilityChecker::new(&config);
         match checker.check("exec", &serde_json::json!({"command": "rm -rf /"})) {
-            CapabilityVerdict::CapabilityDenied { tool, operation, .. } => {
+            CapabilityVerdict::CapabilityDenied {
+                tool, operation, ..
+            } => {
                 assert_eq!(tool, "exec");
                 assert_eq!(operation, "rm");
             }
@@ -216,7 +208,10 @@ mod tests {
 
     #[test]
     fn test_file_tool_capabilities() {
-        let config = make_config(vec![], vec![("read_file", vec!["read"]), ("write_file", vec![])]);
+        let config = make_config(
+            vec![],
+            vec![("read_file", vec!["read"]), ("write_file", vec![])],
+        );
         let checker = CapabilityChecker::new(&config);
         assert_eq!(
             checker.check("read_file", &serde_json::json!({"path": "test.txt"})),
@@ -243,7 +238,15 @@ mod tests {
     fn test_check_or_error() {
         let config = make_config(vec!["blocked"], vec![]);
         let checker = CapabilityChecker::new(&config);
-        assert!(checker.check_or_error("allowed", &serde_json::json!({})).is_ok());
-        assert!(checker.check_or_error("blocked", &serde_json::json!({})).is_err());
+        assert!(
+            checker
+                .check_or_error("allowed", &serde_json::json!({}))
+                .is_ok()
+        );
+        assert!(
+            checker
+                .check_or_error("blocked", &serde_json::json!({}))
+                .is_err()
+        );
     }
 }

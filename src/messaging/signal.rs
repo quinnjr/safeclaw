@@ -3,7 +3,7 @@ use tracing::debug;
 
 use crate::error::{Result, SafeAgentError};
 
-use super::{split_message, MessagingBackend};
+use super::{MessagingBackend, split_message};
 
 /// Signal messaging backend using the bridge pattern.
 ///

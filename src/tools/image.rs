@@ -47,7 +47,10 @@ impl Tool for ImageTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let image = params.get("image").and_then(|v| v.as_str()).unwrap_or_default();
+        let image = params
+            .get("image")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         let prompt = params
             .get("prompt")
             .and_then(|v| v.as_str())
@@ -57,7 +60,8 @@ impl Tool for ImageTool {
             return Ok(ToolOutput::error("image path or URL is required"));
         }
 
-        let (data_b64, mime_type) = if image.starts_with("http://") || image.starts_with("https://") {
+        let (data_b64, mime_type) = if image.starts_with("http://") || image.starts_with("https://")
+        {
             match fetch_image_as_base64(&ctx.http_client, image).await {
                 Ok(pair) => pair,
                 Err(e) => return Ok(ToolOutput::error(format!("failed to fetch image: {e}"))),
@@ -66,7 +70,10 @@ impl Tool for ImageTool {
             match ctx.sandbox.read_binary(image) {
                 Ok(bytes) => {
                     let mime = guess_mime_type(image);
-                    (base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes), mime)
+                    (
+                        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes),
+                        mime,
+                    )
                 }
                 Err(e) => return Ok(ToolOutput::error(format!("failed to read image: {e}"))),
             }
@@ -84,7 +91,10 @@ impl Tool for ImageTool {
             message: prompt,
             tools: None,
             prompt_skills: &[],
-            images: vec![ImageAttachment { data_b64, mime_type }],
+            images: vec![ImageAttachment {
+                data_b64,
+                mime_type,
+            }],
         };
 
         match agent.llm.generate(&gen_ctx).await {

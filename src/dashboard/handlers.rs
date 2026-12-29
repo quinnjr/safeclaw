@@ -331,15 +331,18 @@ pub async fn conversation_history(
             })?;
 
         let rows: Vec<serde_json::Value> = stmt
-            .query_map(rusqlite::params![params.limit as i64, params.offset as i64], |row| {
-                Ok(serde_json::json!({
-                    "id": row.get::<_, i64>(0)?,
-                    "role": row.get::<_, String>(1)?,
-                    "content": row.get::<_, String>(2)?,
-                    "user_id": row.get::<_, Option<String>>(3)?,
-                    "created_at": row.get::<_, String>(4)?
-                }))
-            })
+            .query_map(
+                rusqlite::params![params.limit as i64, params.offset as i64],
+                |row| {
+                    Ok(serde_json::json!({
+                        "id": row.get::<_, i64>(0)?,
+                        "role": row.get::<_, String>(1)?,
+                        "content": row.get::<_, String>(2)?,
+                        "user_id": row.get::<_, Option<String>>(3)?,
+                        "created_at": row.get::<_, String>(4)?
+                    }))
+                },
+            )
             .map_err(|e| {
                 error!("conversation history: {e}");
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -348,7 +351,9 @@ pub async fn conversation_history(
             .collect();
 
         let total: i64 = db
-            .query_row("SELECT COUNT(*) FROM conversation_history", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM conversation_history", [], |r| {
+                r.get(0)
+            })
             .unwrap_or(0);
 
         serde_json::json!({ "messages": rows, "total": total })
@@ -428,9 +433,7 @@ pub async fn update_persona(
 // -- Specialist Personas -------------------------------------------------
 
 /// List all specialist personas.
-pub async fn list_personas(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn list_personas(State(state): State<DashState>) -> Json<serde_json::Value> {
     match crate::agent::personas::list_personas(&state.db).await {
         Ok(personas) => Json(serde_json::json!({ "personas": personas })),
         Err(e) => Json(serde_json::json!({ "error": e.to_string() })),
@@ -611,9 +614,7 @@ pub async fn get_knowledge_stats(
 
 // -- Tools ---------------------------------------------------------------
 
-pub async fn list_tools(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn list_tools(State(state): State<DashState>) -> Json<serde_json::Value> {
     let tools: Vec<serde_json::Value> = state
         .agent
         .tools
@@ -634,12 +635,11 @@ pub async fn list_tools(
 pub async fn list_skills(
     State(state): State<DashState>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let (skills_dir, running_info, credentials, manually_stopped, health_map) = {
+    let data = {
         let sm = state.agent.skill_manager.lock().await;
         sm.list_data()
     };
-    let skills =
-        SkillManager::list_async(skills_dir, running_info, credentials, manually_stopped, health_map).await;
+    let skills = SkillManager::list_async(data).await;
     Ok(Json(serde_json::to_value(skills).unwrap()))
 }
 
@@ -681,7 +681,10 @@ pub async fn set_skill_credential(
         })?;
     Ok(Json(ActionResponse {
         ok: true,
-        message: Some(format!("credential '{}' set for '{}'", body.key, skill_name)),
+        message: Some(format!(
+            "credential '{}' set for '{}'",
+            body.key, skill_name
+        )),
         count: None,
     }))
 }
@@ -691,14 +694,16 @@ pub async fn delete_skill_credential(
     Path((skill_name, key)): Path<(String, String)>,
 ) -> Result<Json<ActionResponse>, StatusCode> {
     let mut sm = state.agent.skill_manager.lock().await;
-    sm.delete_credential(&skill_name, &key)
-        .map_err(|e| {
-            error!("delete credential: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    sm.delete_credential(&skill_name, &key).map_err(|e| {
+        error!("delete credential: {e}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     Ok(Json(ActionResponse {
         ok: true,
-        message: Some(format!("credential '{}' removed from '{}'", key, skill_name)),
+        message: Some(format!(
+            "credential '{}' removed from '{}'",
+            key, skill_name
+        )),
         count: None,
     }))
 }
@@ -757,13 +762,18 @@ pub async fn rollback_skill_version(
     Json(body): Json<RollbackBody>,
 ) -> Result<Json<ActionResponse>, StatusCode> {
     let mut sm = state.agent.skill_manager.lock().await;
-    sm.rollback_version(&skill_name, &body.version).await.map_err(|e| {
-        error!("rollback: {e}");
-        StatusCode::NOT_FOUND
-    })?;
+    sm.rollback_version(&skill_name, &body.version)
+        .await
+        .map_err(|e| {
+            error!("rollback: {e}");
+            StatusCode::NOT_FOUND
+        })?;
     Ok(Json(ActionResponse {
         ok: true,
-        message: Some(format!("skill '{}' rolled back to {}", skill_name, body.version)),
+        message: Some(format!(
+            "skill '{}' rolled back to {}",
+            skill_name, body.version
+        )),
         count: None,
     }))
 }
@@ -859,11 +869,10 @@ pub async fn update_skill_manifest(
     Json(body): Json<UpdateManifestBody>,
 ) -> Result<Json<ActionResponse>, StatusCode> {
     let sm = state.agent.skill_manager.lock().await;
-    sm.update_manifest(&skill_name, &body.toml)
-        .map_err(|e| {
-            error!("update manifest: {e}");
-            StatusCode::BAD_REQUEST
-        })?;
+    sm.update_manifest(&skill_name, &body.toml).map_err(|e| {
+        error!("update manifest: {e}");
+        StatusCode::BAD_REQUEST
+    })?;
     Ok(Json(ActionResponse {
         ok: true,
         message: Some(format!("manifest for '{}' updated", skill_name)),
@@ -940,11 +949,10 @@ pub async fn delete_skill_env_var(
     Path((skill_name, key)): Path<(String, String)>,
 ) -> Result<Json<ActionResponse>, StatusCode> {
     let sm = state.agent.skill_manager.lock().await;
-    sm.delete_env_var(&skill_name, &key)
-        .map_err(|e| {
-            error!("delete env var: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    sm.delete_env_var(&skill_name, &key).map_err(|e| {
+        error!("delete env var: {e}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     Ok(Json(ActionResponse {
         ok: true,
         message: Some(format!("env var '{}' removed from '{}'", key, skill_name)),
@@ -971,7 +979,10 @@ pub async fn import_skill(
     let sm = state.agent.skill_manager.lock().await;
     let name_ref = body.name.as_deref();
 
-    match sm.import_skill(&body.source, &body.location, name_ref).await {
+    match sm
+        .import_skill(&body.source, &body.location, name_ref)
+        .await
+    {
         Ok((name, _dir)) => {
             // Trigger reconcile to auto-start if enabled
             drop(sm);
@@ -1000,12 +1011,10 @@ pub async fn delete_skill(
     Path(skill_name): Path<String>,
 ) -> Result<Json<ActionResponse>, StatusCode> {
     let mut sm = state.agent.skill_manager.lock().await;
-    sm.delete_skill(&skill_name)
-        .await
-        .map_err(|e| {
-            error!("delete skill: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    sm.delete_skill(&skill_name).await.map_err(|e| {
+        error!("delete skill: {e}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     Ok(Json(ActionResponse {
         ok: true,
         message: Some(format!("skill '{}' deleted", skill_name)),
@@ -1017,6 +1026,10 @@ pub async fn delete_skill(
 
 #[derive(Deserialize)]
 pub struct ChatAttachment {
+    #[allow(
+        dead_code,
+        reason = "received, but the chat does not use attachments yet"
+    )]
     /// Base64-encoded file data (without data URI prefix).
     pub data: String,
     /// MIME type (e.g. "image/png", "audio/ogg", "application/pdf").
@@ -1078,7 +1091,12 @@ pub async fn send_chat_message(
 
     // Build user context if user_id is provided
     let user_ctx = if let Some(ref uid) = body.user_id {
-        state.agent.user_manager.get_by_id(uid).await.ok()
+        state
+            .agent
+            .user_manager
+            .get_by_id(uid)
+            .await
+            .ok()
             .map(|u| crate::users::UserContext::from_user(&u, "dashboard"))
     } else {
         None
@@ -1117,9 +1135,7 @@ pub struct TunnelStatusResponse {
     pub url: Option<String>,
 }
 
-pub async fn tunnel_status(
-    State(state): State<DashState>,
-) -> Json<TunnelStatusResponse> {
+pub async fn tunnel_status(State(state): State<DashState>) -> Json<TunnelStatusResponse> {
     let url = std::env::var("TUNNEL_URL").ok();
     Json(TunnelStatusResponse {
         enabled: state.config.tunnel.enabled || url.is_some(),
@@ -1137,17 +1153,13 @@ pub struct TrashListResponse {
     pub stats: TrashStats,
 }
 
-pub async fn list_trash(
-    State(state): State<DashState>,
-) -> Json<TrashListResponse> {
+pub async fn list_trash(State(state): State<DashState>) -> Json<TrashListResponse> {
     let items = state.trash.list();
     let stats = state.trash.stats();
     Json(TrashListResponse { items, stats })
 }
 
-pub async fn trash_stats(
-    State(state): State<DashState>,
-) -> Json<TrashStats> {
+pub async fn trash_stats(State(state): State<DashState>) -> Json<TrashStats> {
     Json(state.trash.stats())
 }
 
@@ -1161,7 +1173,10 @@ pub async fn restore_trash(
     })?;
     Ok(Json(ActionResponse {
         ok: true,
-        message: Some(format!("Restored '{}' to {}", entry.name, entry.original_path)),
+        message: Some(format!(
+            "Restored '{}' to {}",
+            entry.name, entry.original_path
+        )),
         count: None,
     }))
 }
@@ -1208,13 +1223,10 @@ pub async fn list_goals(
     let limit = params.limit.unwrap_or(50);
     let offset = params.offset.unwrap_or(0);
 
-    let goals = mgr
-        .list_goals(status, limit, offset)
-        .await
-        .map_err(|e| {
-            error!("list goals: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let goals = mgr.list_goals(status, limit, offset).await.map_err(|e| {
+        error!("list goals: {e}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     Ok(Json(serde_json::to_value(goals).unwrap()))
 }
@@ -1295,7 +1307,12 @@ pub async fn get_audit_log(
     let entries = state
         .agent
         .audit
-        .recent(limit, offset, query.event_type.as_deref(), query.tool.as_deref())
+        .recent(
+            limit,
+            offset,
+            query.event_type.as_deref(),
+            query.tool.as_deref(),
+        )
         .await;
     Ok(Json(serde_json::to_value(entries).unwrap()))
 }
@@ -1335,9 +1352,7 @@ pub async fn get_cost_recent(
 
 // -- Security: Rate Limiting -------------------------------------------------
 
-pub async fn get_rate_limit_status(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn get_rate_limit_status(State(state): State<DashState>) -> Json<serde_json::Value> {
     let status = state.agent.rate_limiter.status();
     Json(serde_json::json!({
         "calls_last_minute": status.calls_last_minute,
@@ -1350,9 +1365,7 @@ pub async fn get_rate_limit_status(
 
 // -- Security: 2FA -----------------------------------------------------------
 
-pub async fn get_2fa_challenges(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn get_2fa_challenges(State(state): State<DashState>) -> Json<serde_json::Value> {
     let challenges = state.agent.twofa.pending();
     Json(serde_json::to_value(challenges).unwrap())
 }
@@ -1363,7 +1376,11 @@ pub async fn confirm_2fa(
 ) -> Json<ActionResponse> {
     let ok = state.agent.twofa.confirm(&challenge_id);
     if ok {
-        state.agent.audit.log_2fa("", "confirmed", "dashboard").await;
+        state
+            .agent
+            .audit
+            .log_2fa("", "confirmed", "dashboard")
+            .await;
     }
     Json(ActionResponse {
         ok,
@@ -1397,9 +1414,7 @@ pub async fn reject_2fa(
 
 // -- Security: Overview (combined) -------------------------------------------
 
-pub async fn get_security_overview(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn get_security_overview(State(state): State<DashState>) -> Json<serde_json::Value> {
     let (audit_summary, cost_summary) = tokio::join!(
         state.agent.audit.summary(),
         state.agent.cost_tracker.summary(),
@@ -1428,9 +1443,7 @@ pub async fn get_security_overview(
 /// Health check endpoint for load balancers and monitoring.
 /// Returns 200 OK with component health if the agent is running.
 /// Returns 503 Service Unavailable if the agent is unhealthy.
-pub async fn healthz(
-    State(state): State<DashState>,
-) -> impl IntoResponse {
+pub async fn healthz(State(state): State<DashState>) -> impl IntoResponse {
     let db_ok = {
         let db = state.db.lock().await;
         db.execute_batch("SELECT 1").is_ok()
@@ -1464,9 +1477,7 @@ pub async fn healthz(
 
 /// Prometheus-compatible metrics endpoint.
 /// Exposes counters, gauges, and histograms in the OpenMetrics text format.
-pub async fn metrics(
-    State(state): State<DashState>,
-) -> impl IntoResponse {
+pub async fn metrics(State(state): State<DashState>) -> impl IntoResponse {
     let mut out = String::new();
 
     // Agent info
@@ -1668,8 +1679,12 @@ pub async fn restore_backup(
 
         // Only restore known safe tables
         let allowed = [
-            "core_memory", "archival_memory", "activity_log",
-            "cron_jobs", "goals", "goal_tasks",
+            "core_memory",
+            "archival_memory",
+            "activity_log",
+            "cron_jobs",
+            "goals",
+            "goal_tasks",
         ];
         if !allowed.contains(&table_name.as_str()) {
             continue;
@@ -1678,7 +1693,8 @@ pub async fn restore_backup(
         for row in rows_arr {
             if let Some(obj) = row.as_object() {
                 let columns: Vec<&str> = obj.keys().map(|k| k.as_str()).collect();
-                let placeholders: Vec<String> = (1..=columns.len()).map(|i| format!("?{i}")).collect();
+                let placeholders: Vec<String> =
+                    (1..=columns.len()).map(|i| format!("?{i}")).collect();
 
                 let sql = format!(
                     "INSERT OR REPLACE INTO {} ({}) VALUES ({})",
@@ -1696,8 +1712,10 @@ pub async fn restore_backup(
                     })
                     .collect();
 
-                let params: Vec<&dyn rusqlite::types::ToSql> =
-                    values.iter().map(|v| v as &dyn rusqlite::types::ToSql).collect();
+                let params: Vec<&dyn rusqlite::types::ToSql> = values
+                    .iter()
+                    .map(|v| v as &dyn rusqlite::types::ToSql)
+                    .collect();
 
                 if db.execute(&sql, params.as_slice()).is_ok() {
                     restored += 1;
@@ -1826,10 +1844,7 @@ pub async fn check_update(
         .get("html_url")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let body = release
-        .get("body")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
+    let body = release.get("body").and_then(|v| v.as_str()).unwrap_or("");
     let published = release
         .get("published_at")
         .and_then(|v| v.as_str())
@@ -1883,7 +1898,10 @@ pub async fn trigger_update(
                     error!(stderr = %stderr, "rebuild failed");
                     Ok(Json(ActionResponse {
                         ok: false,
-                        message: Some(format!("Git pull OK but rebuild failed: {}", stderr.chars().take(200).collect::<String>())),
+                        message: Some(format!(
+                            "Git pull OK but rebuild failed: {}",
+                            stderr.chars().take(200).collect::<String>()
+                        )),
                         count: None,
                     }))
                 }
@@ -1902,26 +1920,25 @@ pub async fn trigger_update(
             let stderr = String::from_utf8_lossy(&output.stderr);
             Ok(Json(ActionResponse {
                 ok: false,
-                message: Some(format!("git pull failed: {}", stderr.chars().take(200).collect::<String>())),
+                message: Some(format!(
+                    "git pull failed: {}",
+                    stderr.chars().take(200).collect::<String>()
+                )),
                 count: None,
             }))
         }
-        Err(e) => {
-            Ok(Json(ActionResponse {
-                ok: false,
-                message: Some(format!("git not available: {e}")),
-                count: None,
-            }))
-        }
+        Err(e) => Ok(Json(ActionResponse {
+            ok: false,
+            message: Some(format!("git not available: {e}")),
+            count: None,
+        })),
     }
 }
 
 /// Simple semantic version comparison. Returns true if a > b.
 pub(crate) fn version_gt(a: &str, b: &str) -> bool {
     let parse = |s: &str| -> (u32, u32, u32) {
-        let parts: Vec<u32> = s.split('.')
-            .map(|p| p.parse().unwrap_or(0))
-            .collect();
+        let parts: Vec<u32> = s.split('.').map(|p| p.parse().unwrap_or(0)).collect();
         (
             parts.first().copied().unwrap_or(0),
             parts.get(1).copied().unwrap_or(0),
@@ -1934,9 +1951,7 @@ pub(crate) fn version_gt(a: &str, b: &str) -> bool {
 // -- Federation --------------------------------------------------------------
 
 /// Get federation status for this node.
-pub async fn federation_status(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn federation_status(State(state): State<DashState>) -> Json<serde_json::Value> {
     let info = state.agent.federation.local_info();
     let peers = state.agent.federation.list_peers().await;
 
@@ -1949,9 +1964,7 @@ pub async fn federation_status(
 }
 
 /// List all known federation peers.
-pub async fn federation_peers(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn federation_peers(State(state): State<DashState>) -> Json<serde_json::Value> {
     let peers = state.agent.federation.list_peers().await;
     Json(serde_json::json!({ "peers": peers }))
 }
@@ -2043,7 +2056,11 @@ pub async fn federation_receive_sync(
     Json(body): Json<SyncBody>,
 ) -> Json<ActionResponse> {
     let count = body.deltas.len();
-    state.agent.federation.apply_deltas(&state.db, body.deltas).await;
+    state
+        .agent
+        .federation
+        .apply_deltas(&state.db, body.deltas)
+        .await;
     Json(ActionResponse {
         ok: true,
         message: Some(format!("Applied {count} deltas from {}", body.origin)),
@@ -2084,9 +2101,7 @@ pub async fn federation_receive_claim(
 // -- LLM Plugin Backend Management -------------------------------------------
 
 /// List all registered LLM backends and which is active.
-pub async fn llm_backends(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn llm_backends(State(state): State<DashState>) -> Json<serde_json::Value> {
     let available = state.agent.llm.available_backends();
     let active = state.agent.llm.active_backend();
     let info = state.agent.llm.backend_info();
@@ -2101,9 +2116,7 @@ pub async fn llm_backends(
 // -- User Management ---------------------------------------------------------
 
 /// List all users.
-pub async fn list_users(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn list_users(State(state): State<DashState>) -> Json<serde_json::Value> {
     let users = state.agent.user_manager.list().await;
     Json(serde_json::json!({ "users": users }))
 }
@@ -2113,7 +2126,12 @@ pub async fn get_user(
     State(state): State<DashState>,
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let user = state.agent.user_manager.get_by_id(&id).await.map_err(|_| StatusCode::NOT_FOUND)?;
+    let user = state
+        .agent
+        .user_manager
+        .get_by_id(&id)
+        .await
+        .map_err(|_| StatusCode::NOT_FOUND)?;
     Ok(Json(serde_json::json!(user)))
 }
 
@@ -2133,12 +2151,17 @@ pub async fn create_user(
     State(state): State<DashState>,
     Json(body): Json<CreateUserBody>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
-    let role = body.role.as_deref().map(crate::users::UserRole::from_str)
+    let role = body
+        .role
+        .as_deref()
+        .map(crate::users::UserRole::from_str)
         .unwrap_or(crate::users::UserRole::User);
     let display = body.display_name.as_deref().unwrap_or(&body.username);
     let password = body.password.as_deref().unwrap_or("");
 
-    let user = state.agent.user_manager
+    let user = state
+        .agent
+        .user_manager
         .create(&body.username, display, role, password)
         .await
         .map_err(|e| {
@@ -2148,16 +2171,33 @@ pub async fn create_user(
 
     // Link platform IDs if provided
     if let Some(email) = &body.email {
-        let _ = state.agent.user_manager.update(&user.id, None, None, Some(email), None).await;
+        let _ = state
+            .agent
+            .user_manager
+            .update(&user.id, None, None, Some(email), None)
+            .await;
     }
     if let Some(tg_id) = body.telegram_id {
-        let _ = state.agent.user_manager.link_telegram(&user.id, tg_id).await;
+        let _ = state
+            .agent
+            .user_manager
+            .link_telegram(&user.id, tg_id)
+            .await;
     }
     if let Some(ref wa_id) = body.whatsapp_id {
-        let _ = state.agent.user_manager.link_whatsapp(&user.id, wa_id).await;
+        let _ = state
+            .agent
+            .user_manager
+            .link_whatsapp(&user.id, wa_id)
+            .await;
     }
 
-    let user = state.agent.user_manager.get_by_id(&user.id).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let user = state
+        .agent
+        .user_manager
+        .get_by_id(&user.id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(serde_json::json!(user)))
 }
 
@@ -2180,22 +2220,43 @@ pub async fn update_user(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let role = body.role.as_deref().map(crate::users::UserRole::from_str);
 
-    let user = state.agent.user_manager
-        .update(&id, body.display_name.as_deref(), role, body.email.as_deref(), body.enabled)
+    let user = state
+        .agent
+        .user_manager
+        .update(
+            &id,
+            body.display_name.as_deref(),
+            role,
+            body.email.as_deref(),
+            body.enabled,
+        )
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
 
     if let Some(tg_id) = body.telegram_id {
-        let _ = state.agent.user_manager.link_telegram(&user.id, tg_id).await;
+        let _ = state
+            .agent
+            .user_manager
+            .link_telegram(&user.id, tg_id)
+            .await;
     }
     if let Some(ref wa_id) = body.whatsapp_id {
-        let _ = state.agent.user_manager.link_whatsapp(&user.id, wa_id).await;
+        let _ = state
+            .agent
+            .user_manager
+            .link_whatsapp(&user.id, wa_id)
+            .await;
     }
     if let Some(ref pw) = body.password {
         let _ = state.agent.user_manager.set_password(&user.id, pw).await;
     }
 
-    let user = state.agent.user_manager.get_by_id(&user.id).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let user = state
+        .agent
+        .user_manager
+        .get_by_id(&user.id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(serde_json::json!(user)))
 }
 
@@ -2205,17 +2266,23 @@ pub async fn delete_user(
     Path(id): Path<String>,
 ) -> Json<ActionResponse> {
     match state.agent.user_manager.delete(&id).await {
-        Ok(()) => Json(ActionResponse { ok: true, message: Some("User deleted".into()), count: None }),
-        Err(e) => Json(ActionResponse { ok: false, message: Some(format!("Failed: {e}")), count: None }),
+        Ok(()) => Json(ActionResponse {
+            ok: true,
+            message: Some("User deleted".into()),
+            count: None,
+        }),
+        Err(e) => Json(ActionResponse {
+            ok: false,
+            message: Some(format!("Failed: {e}")),
+            count: None,
+        }),
     }
 }
 
 // -- Onboarding Wizard -------------------------------------------------------
 
 /// Returns the current onboarding status plus relevant config info.
-pub async fn onboarding_status(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn onboarding_status(State(state): State<DashState>) -> Json<serde_json::Value> {
     let completed = {
         let db = state.db.lock().await;
         db.query_row(
@@ -2257,10 +2324,14 @@ pub async fn onboarding_complete(
     Json(body): Json<OnboardingCompleteBody>,
 ) -> Json<ActionResponse> {
     // Optionally persist agent_name / core_personality to config file.
-    if body.agent_name.is_some() || body.core_personality.is_some() {
-        if let Err(e) = write_partial_config(body.agent_name.as_deref(), body.core_personality.as_deref(), None) {
-            error!("failed to save config during onboarding complete: {e}");
-        }
+    if (body.agent_name.is_some() || body.core_personality.is_some())
+        && let Err(e) = write_partial_config(
+            body.agent_name.as_deref(),
+            body.core_personality.as_deref(),
+            None,
+        )
+    {
+        error!("failed to save config during onboarding complete: {e}");
     }
 
     let db = state.db.lock().await;
@@ -2273,16 +2344,22 @@ pub async fn onboarding_complete(
     match result {
         Ok(_) => {
             info!("onboarding marked complete");
-            Json(ActionResponse { ok: true, message: Some("Onboarding complete".into()), count: None })
+            Json(ActionResponse {
+                ok: true,
+                message: Some("Onboarding complete".into()),
+                count: None,
+            })
         }
-        Err(e) => Json(ActionResponse { ok: false, message: Some(format!("DB error: {e}")), count: None }),
+        Err(e) => Json(ActionResponse {
+            ok: false,
+            message: Some(format!("DB error: {e}")),
+            count: None,
+        }),
     }
 }
 
 /// Send a tiny prompt through the active LLM backend and return the result.
-pub async fn onboarding_test_llm(
-    State(state): State<DashState>,
-) -> Json<serde_json::Value> {
+pub async fn onboarding_test_llm(State(state): State<DashState>) -> Json<serde_json::Value> {
     let gen_ctx = crate::llm::GenerateContext {
         message: "Say hello in one sentence.",
         tools: None,
@@ -2316,9 +2393,21 @@ pub async fn onboarding_save_config(
     State(_state): State<DashState>,
     Json(body): Json<SaveConfigBody>,
 ) -> Json<ActionResponse> {
-    match write_partial_config(body.agent_name.as_deref(), body.core_personality.as_deref(), body.llm_backend.as_deref()) {
-        Ok(()) => Json(ActionResponse { ok: true, message: Some("Config saved".into()), count: None }),
-        Err(e) => Json(ActionResponse { ok: false, message: Some(format!("Failed: {e}")), count: None }),
+    match write_partial_config(
+        body.agent_name.as_deref(),
+        body.core_personality.as_deref(),
+        body.llm_backend.as_deref(),
+    ) {
+        Ok(()) => Json(ActionResponse {
+            ok: true,
+            message: Some("Config saved".into()),
+            count: None,
+        }),
+        Err(e) => Json(ActionResponse {
+            ok: false,
+            message: Some(format!("Failed: {e}")),
+            count: None,
+        }),
     }
 }
 
@@ -2351,10 +2440,15 @@ fn write_partial_config(
         doc.insert("agent_name".into(), toml::Value::String(name.to_string()));
     }
     if let Some(personality) = core_personality {
-        doc.insert("core_personality".into(), toml::Value::String(personality.to_string()));
+        doc.insert(
+            "core_personality".into(),
+            toml::Value::String(personality.to_string()),
+        );
     }
     if let Some(backend) = llm_backend {
-        let llm = doc.entry("llm").or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        let llm = doc
+            .entry("llm")
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
         if let toml::Value::Table(t) = llm {
             t.insert("backend".into(), toml::Value::String(backend.to_string()));
         }
@@ -2388,8 +2482,16 @@ pub async fn get_timezone(
     };
 
     // Effective timezone: user override > system default
-    let effective_tz = if user_tz.is_empty() { system_tz } else { &user_tz };
-    let effective_locale = if user_locale.is_empty() { system_locale } else { &user_locale };
+    let effective_tz = if user_tz.is_empty() {
+        system_tz
+    } else {
+        &user_tz
+    };
+    let effective_locale = if user_locale.is_empty() {
+        system_locale
+    } else {
+        &user_locale
+    };
 
     // Compute current time in the effective timezone.
     let tz: chrono_tz::Tz = effective_tz.parse().unwrap_or(chrono_tz::UTC);
@@ -2430,16 +2532,37 @@ pub async fn set_timezone(
                 count: None,
             });
         }
-        if let Err(e) = state.agent.user_manager.set_timezone(&body.user_id, tz).await {
-            return Json(ActionResponse { ok: false, message: Some(format!("Failed: {e}")), count: None });
+        if let Err(e) = state
+            .agent
+            .user_manager
+            .set_timezone(&body.user_id, tz)
+            .await
+        {
+            return Json(ActionResponse {
+                ok: false,
+                message: Some(format!("Failed: {e}")),
+                count: None,
+            });
         }
     }
-    if let Some(ref locale) = body.locale {
-        if let Err(e) = state.agent.user_manager.set_locale(&body.user_id, locale).await {
-            return Json(ActionResponse { ok: false, message: Some(format!("Failed: {e}")), count: None });
-        }
+    if let Some(ref locale) = body.locale
+        && let Err(e) = state
+            .agent
+            .user_manager
+            .set_locale(&body.user_id, locale)
+            .await
+    {
+        return Json(ActionResponse {
+            ok: false,
+            message: Some(format!("Failed: {e}")),
+            count: None,
+        });
     }
-    Json(ActionResponse { ok: true, message: Some("Timezone/locale updated".into()), count: None })
+    Json(ActionResponse {
+        ok: true,
+        message: Some("Timezone/locale updated".into()),
+        count: None,
+    })
 }
 
 /// List all available IANA timezone names, grouped by region.
@@ -2457,11 +2580,11 @@ pub struct ConvertTimeQuery {
     pub timezone: String,
 }
 
-fn default_utc_str() -> String { "UTC".to_string() }
+fn default_utc_str() -> String {
+    "UTC".to_string()
+}
 
-pub async fn convert_time(
-    Query(params): Query<ConvertTimeQuery>,
-) -> Json<serde_json::Value> {
+pub async fn convert_time(Query(params): Query<ConvertTimeQuery>) -> Json<serde_json::Value> {
     let tz: chrono_tz::Tz = params.timezone.parse().unwrap_or(chrono_tz::UTC);
 
     // Try parsing as RFC3339, or as SQLite datetime format
@@ -2506,15 +2629,13 @@ pub struct RecommendQuery {
     #[serde(default = "default_recommend_limit")]
     pub limit: usize,
 }
-fn default_recommend_limit() -> usize { 20 }
+fn default_recommend_limit() -> usize {
+    20
+}
 
-pub async fn llm_recommend(
-    Query(params): Query<RecommendQuery>,
-) -> Json<serde_json::Value> {
-    let recommendations = crate::llm::advisor::recommend_models(
-        params.use_case.as_deref(),
-        params.limit,
-    );
+pub async fn llm_recommend(Query(params): Query<RecommendQuery>) -> Json<serde_json::Value> {
+    let recommendations =
+        crate::llm::advisor::recommend_models(params.use_case.as_deref(), params.limit);
     Json(serde_json::json!({ "models": recommendations }))
 }
 
@@ -2528,9 +2649,7 @@ pub struct OllamaPullRequest {
     pub tag: String,
 }
 
-pub async fn ollama_pull(
-    Json(body): Json<OllamaPullRequest>,
-) -> impl IntoResponse {
+pub async fn ollama_pull(Json(body): Json<OllamaPullRequest>) -> impl IntoResponse {
     use llmfit_core::providers::{ModelProvider, OllamaProvider, PullEvent};
 
     let provider = OllamaProvider::default();
@@ -2600,11 +2719,9 @@ pub async fn ollama_pull(
     }
 }
 
-pub async fn ollama_delete(
-    Path(tag): Path<String>,
-) -> impl IntoResponse {
-    let host = std::env::var("OLLAMA_HOST")
-        .unwrap_or_else(|_| "http://localhost:11434".to_string());
+pub async fn ollama_delete(Path(tag): Path<String>) -> impl IntoResponse {
+    let host =
+        std::env::var("OLLAMA_HOST").unwrap_or_else(|_| "http://localhost:11434".to_string());
 
     let client = reqwest::Client::new();
     let resp = client
@@ -2642,8 +2759,12 @@ pub async fn ollama_configure(
     Json(body): Json<OllamaConfigureRequest>,
 ) -> Json<serde_json::Value> {
     info!(model = %body.model, "setting Ollama as active backend");
-    unsafe { std::env::set_var("OLLAMA_MODEL", &body.model); }
-    unsafe { std::env::set_var("LLM_BACKEND", "ollama"); }
+    unsafe {
+        std::env::set_var("OLLAMA_MODEL", &body.model);
+    }
+    unsafe {
+        std::env::set_var("LLM_BACKEND", "ollama");
+    }
 
     Json(serde_json::json!({
         "ok": true,
@@ -2676,7 +2797,9 @@ pub struct WatchlistEntry {
     pub added_at: String,
 }
 
-pub async fn list_watchlist(State(state): State<DashState>) -> Result<Json<Vec<WatchlistEntry>>, StatusCode> {
+pub async fn list_watchlist(
+    State(state): State<DashState>,
+) -> Result<Json<Vec<WatchlistEntry>>, StatusCode> {
     let db = state.db.lock().await;
     let mut stmt = db
         .prepare("SELECT symbol, added_at FROM watchlist ORDER BY added_at")
@@ -2713,11 +2836,14 @@ pub async fn add_watchlist(
         return Err(StatusCode::BAD_REQUEST);
     }
     let db = state.db.lock().await;
-    db.execute("INSERT OR IGNORE INTO watchlist (symbol) VALUES (?1)", [&symbol])
-        .map_err(|e| {
-            error!("add watchlist: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    db.execute(
+        "INSERT OR IGNORE INTO watchlist (symbol) VALUES (?1)",
+        [&symbol],
+    )
+    .map_err(|e| {
+        error!("add watchlist: {e}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     Ok(Json(ActionResponse {
         ok: true,
         message: Some(format!("Added {symbol}")),
@@ -2808,7 +2934,9 @@ pub struct TradingStatus {
     pub pnl_summary: f64,
 }
 
-pub async fn get_trading_status(State(state): State<DashState>) -> Result<Json<TradingStatus>, StatusCode> {
+pub async fn get_trading_status(
+    State(state): State<DashState>,
+) -> Result<Json<TradingStatus>, StatusCode> {
     let db = state.db.lock().await;
     let (enabled, interval_minutes): (bool, u32) = db
         .query_row(
@@ -2822,7 +2950,9 @@ pub async fn get_trading_status(State(state): State<DashState>) -> Result<Json<T
         })?;
 
     let last_tick: Option<String> = db
-        .query_row("SELECT MAX(decided_at) FROM paper_trades", [], |row| row.get(0))
+        .query_row("SELECT MAX(decided_at) FROM paper_trades", [], |row| {
+            row.get(0)
+        })
         .map_err(|e| {
             error!("get trading status: {e}");
             StatusCode::INTERNAL_SERVER_ERROR
@@ -2902,7 +3032,8 @@ pub async fn update_trading_config(
     if body.enabled {
         let id = uuid::Uuid::new_v4().to_string();
         let schedule = format!("0 */{} * * * *", body.interval_minutes.max(1));
-        let tool_call = serde_json::json!({ "tool": "trading", "params": { "action": "tick" } }).to_string();
+        let tool_call =
+            serde_json::json!({ "tool": "trading", "params": { "action": "tick" } }).to_string();
         db.execute(
             "INSERT INTO cron_jobs (id, name, schedule, tool_call) VALUES (?1, ?2, ?3, ?4)",
             rusqlite::params![id, "trading-tick", schedule, tool_call],
@@ -2927,13 +3058,21 @@ pub struct TradingConfigResponse {
     pub strategy: String,
 }
 
-pub async fn get_trading_config(State(state): State<DashState>) -> Result<Json<TradingConfigResponse>, StatusCode> {
+pub async fn get_trading_config(
+    State(state): State<DashState>,
+) -> Result<Json<TradingConfigResponse>, StatusCode> {
     let db = state.db.lock().await;
     let (interval_minutes, enabled, strategy): (u32, bool, String) = db
         .query_row(
             "SELECT interval_minutes, enabled, strategy FROM trading_config WHERE id = 1",
             [],
-            |row| Ok((row.get::<_, i64>(0)? as u32, row.get::<_, i64>(1)? != 0, row.get(2)?)),
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)? as u32,
+                    row.get::<_, i64>(1)? != 0,
+                    row.get(2)?,
+                ))
+            },
         )
         .map_err(|e| {
             error!("get trading config: {e}");

@@ -20,7 +20,10 @@ pub fn open(path: &Path) -> Result<Connection> {
 /// Uses SQLITE_OPEN_READ_ONLY | SQLITE_OPEN_NO_MUTEX to reduce mutex contention.
 /// Must be called after the main connection has been opened and migrated.
 pub fn open_readonly(path: &Path) -> Result<Connection> {
-    info!("opening read-only database connection at {}", path.display());
+    info!(
+        "opening read-only database connection at {}",
+        path.display()
+    );
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -311,8 +314,18 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
 
     // --- PII encryption: blind index columns for encrypted lookup fields ---
     add_column_if_missing(conn, "users", "email_blind", "TEXT NOT NULL DEFAULT ''");
-    add_column_if_missing(conn, "users", "telegram_id_blind", "TEXT NOT NULL DEFAULT ''");
-    add_column_if_missing(conn, "users", "whatsapp_id_blind", "TEXT NOT NULL DEFAULT ''");
+    add_column_if_missing(
+        conn,
+        "users",
+        "telegram_id_blind",
+        "TEXT NOT NULL DEFAULT ''",
+    );
+    add_column_if_missing(
+        conn,
+        "users",
+        "whatsapp_id_blind",
+        "TEXT NOT NULL DEFAULT ''",
+    );
     conn.execute_batch(
         "
         CREATE INDEX IF NOT EXISTS idx_users_email_blind ON users(email_blind) WHERE email_blind != '';
@@ -323,13 +336,33 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
 
     // --- SMS/iMessage identity columns ---
     add_column_if_missing(conn, "users", "imessage_id", "TEXT");
-    add_column_if_missing(conn, "users", "imessage_id_blind", "TEXT NOT NULL DEFAULT ''");
+    add_column_if_missing(
+        conn,
+        "users",
+        "imessage_id_blind",
+        "TEXT NOT NULL DEFAULT ''",
+    );
     add_column_if_missing(conn, "users", "twilio_number", "TEXT");
-    add_column_if_missing(conn, "users", "twilio_number_blind", "TEXT NOT NULL DEFAULT ''");
+    add_column_if_missing(
+        conn,
+        "users",
+        "twilio_number_blind",
+        "TEXT NOT NULL DEFAULT ''",
+    );
     add_column_if_missing(conn, "users", "android_sms_id", "TEXT");
-    add_column_if_missing(conn, "users", "android_sms_id_blind", "TEXT NOT NULL DEFAULT ''");
+    add_column_if_missing(
+        conn,
+        "users",
+        "android_sms_id_blind",
+        "TEXT NOT NULL DEFAULT ''",
+    );
     add_column_if_missing(conn, "users", "discord_id", "TEXT");
-    add_column_if_missing(conn, "users", "discord_id_blind", "TEXT NOT NULL DEFAULT ''");
+    add_column_if_missing(
+        conn,
+        "users",
+        "discord_id_blind",
+        "TEXT NOT NULL DEFAULT ''",
+    );
     add_column_if_missing(conn, "users", "signal_id", "TEXT");
     add_column_if_missing(conn, "users", "signal_id_blind", "TEXT NOT NULL DEFAULT ''");
     conn.execute_batch(
@@ -433,7 +466,12 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
     )?;
 
     // --- consolidated flag on archival_memory for decay tracking ---
-    add_column_if_missing(conn, "archival_memory", "consolidated", "INTEGER NOT NULL DEFAULT 0");
+    add_column_if_missing(
+        conn,
+        "archival_memory",
+        "consolidated",
+        "INTEGER NOT NULL DEFAULT 0",
+    );
 
     // Migrate oauth_tokens from single-account to multi-account schema.
     // Check if the 'account' column exists; if not, recreate the table.

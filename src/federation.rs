@@ -151,10 +151,9 @@ impl FederationManager {
             );
 
             match delta.table.as_str() {
-                "archival_memory" => {
-                    match delta.operation.as_str() {
-                        "insert" => {
-                            let _ = db.execute(
+                "archival_memory" => match delta.operation.as_str() {
+                    "insert" => {
+                        let _ = db.execute(
                                 "INSERT OR IGNORE INTO archival_memory (id, content, tags, created_at) VALUES (?1, ?2, ?3, ?4)",
                                 rusqlite::params![
                                     delta.key,
@@ -163,16 +162,13 @@ impl FederationManager {
                                     delta.timestamp,
                                 ],
                             );
-                        }
-                        "delete" => {
-                            let _ = db.execute(
-                                "DELETE FROM archival_memory WHERE id = ?1",
-                                [&delta.key],
-                            );
-                        }
-                        _ => {}
                     }
-                }
+                    "delete" => {
+                        let _ =
+                            db.execute("DELETE FROM archival_memory WHERE id = ?1", [&delta.key]);
+                    }
+                    _ => {}
+                },
                 "activity_log" => {
                     if delta.operation == "insert" {
                         let _ = db.execute(
@@ -222,7 +218,8 @@ mod tests {
             started_at: "2026-01-01T00:00:00Z".to_string(),
             last_heartbeat: "2026-01-01T00:00:00Z".to_string(),
             status: NodeStatus::Online,
-        }).await;
+        })
+        .await;
 
         let peers = mgr.list_peers().await;
         assert_eq!(peers.len(), 1);
@@ -240,7 +237,8 @@ mod tests {
             started_at: String::new(),
             last_heartbeat: String::new(),
             status: NodeStatus::Online,
-        }).await;
+        })
+        .await;
 
         mgr.remove_peer("node-b").await;
         assert!(mgr.list_peers().await.is_empty());

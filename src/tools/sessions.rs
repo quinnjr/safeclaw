@@ -86,7 +86,10 @@ impl Tool for SessionsHistoryTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let session_id = params.get("session_id").and_then(|v| v.as_str()).unwrap_or_default();
+        let session_id = params
+            .get("session_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         let limit = params.get("limit").and_then(|v| v.as_i64()).unwrap_or(20);
 
         if session_id.is_empty() {
@@ -145,8 +148,14 @@ impl Tool for SessionsSendTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let session_id = params.get("session_id").and_then(|v| v.as_str()).unwrap_or_default();
-        let message = params.get("message").and_then(|v| v.as_str()).unwrap_or_default();
+        let session_id = params
+            .get("session_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let message = params
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
 
         if session_id.is_empty() || message.is_empty() {
             return Ok(ToolOutput::error("session_id and message are required"));
@@ -164,7 +173,9 @@ impl Tool for SessionsSendTool {
             [session_id],
         )?;
 
-        Ok(ToolOutput::ok(format!("Message sent to session {session_id}")))
+        Ok(ToolOutput::ok(format!(
+            "Message sent to session {session_id}"
+        )))
     }
 }
 
@@ -194,9 +205,18 @@ impl Tool for SessionsSpawnTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let task = params.get("task").and_then(|v| v.as_str()).unwrap_or_default();
-        let label = params.get("label").and_then(|v| v.as_str()).unwrap_or("sub-task");
-        let agent_id = params.get("agent_id").and_then(|v| v.as_str()).unwrap_or("default");
+        let task = params
+            .get("task")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let label = params
+            .get("label")
+            .and_then(|v| v.as_str())
+            .unwrap_or("sub-task");
+        let agent_id = params
+            .get("agent_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("default");
 
         if task.is_empty() {
             return Ok(ToolOutput::error("task is required"));
@@ -253,7 +273,10 @@ mod tests {
     #[tokio::test]
     async fn sessions_list_empty() {
         let ctx = test_ctx();
-        let result = SessionsListTool.execute(serde_json::json!({}), &ctx).await.unwrap();
+        let result = SessionsListTool
+            .execute(serde_json::json!({}), &ctx)
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("No active sessions"));
     }
@@ -261,16 +284,25 @@ mod tests {
     #[tokio::test]
     async fn spawn_and_list() {
         let ctx = test_ctx();
-        let spawn_r = SessionsSpawnTool.execute(
-            serde_json::json!({"task": "Do research", "label": "research-task"}),
-            &ctx,
-        ).await.unwrap();
+        let spawn_r = SessionsSpawnTool
+            .execute(
+                serde_json::json!({"task": "Do research", "label": "research-task"}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(spawn_r.success);
         assert!(spawn_r.output.contains("Spawned session"));
-        let sid = spawn_r.metadata.as_ref().unwrap()["session_id"].as_str().unwrap().to_string();
+        let sid = spawn_r.metadata.as_ref().unwrap()["session_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         assert!(!sid.is_empty());
 
-        let list = SessionsListTool.execute(serde_json::json!({}), &ctx).await.unwrap();
+        let list = SessionsListTool
+            .execute(serde_json::json!({}), &ctx)
+            .await
+            .unwrap();
         assert!(list.success);
         assert!(list.output.contains("research-task"));
     }
@@ -278,7 +310,10 @@ mod tests {
     #[tokio::test]
     async fn spawn_missing_task() {
         let ctx = test_ctx();
-        let r = SessionsSpawnTool.execute(serde_json::json!({}), &ctx).await.unwrap();
+        let r = SessionsSpawnTool
+            .execute(serde_json::json!({}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("task is required"));
     }
@@ -286,22 +321,28 @@ mod tests {
     #[tokio::test]
     async fn send_and_history() {
         let ctx = test_ctx();
-        let spawn_r = SessionsSpawnTool.execute(
-            serde_json::json!({"task": "Init", "label": "test"}),
-            &ctx,
-        ).await.unwrap();
-        let sid = spawn_r.metadata.as_ref().unwrap()["session_id"].as_str().unwrap().to_string();
+        let spawn_r = SessionsSpawnTool
+            .execute(serde_json::json!({"task": "Init", "label": "test"}), &ctx)
+            .await
+            .unwrap();
+        let sid = spawn_r.metadata.as_ref().unwrap()["session_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
-        let send_r = SessionsSendTool.execute(
-            serde_json::json!({"session_id": &sid, "message": "Hello session!"}),
-            &ctx,
-        ).await.unwrap();
+        let send_r = SessionsSendTool
+            .execute(
+                serde_json::json!({"session_id": &sid, "message": "Hello session!"}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(send_r.success);
 
-        let hist = SessionsHistoryTool.execute(
-            serde_json::json!({"session_id": &sid}),
-            &ctx,
-        ).await.unwrap();
+        let hist = SessionsHistoryTool
+            .execute(serde_json::json!({"session_id": &sid}), &ctx)
+            .await
+            .unwrap();
         assert!(hist.success);
         assert!(hist.output.contains("Init"));
         assert!(hist.output.contains("Hello session!"));
@@ -310,7 +351,10 @@ mod tests {
     #[tokio::test]
     async fn history_empty_session_id() {
         let ctx = test_ctx();
-        let r = SessionsHistoryTool.execute(serde_json::json!({}), &ctx).await.unwrap();
+        let r = SessionsHistoryTool
+            .execute(serde_json::json!({}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("session_id is required"));
     }
@@ -318,10 +362,13 @@ mod tests {
     #[tokio::test]
     async fn history_no_messages() {
         let ctx = test_ctx();
-        let r = SessionsHistoryTool.execute(
-            serde_json::json!({"session_id": "nonexistent-session"}),
-            &ctx,
-        ).await.unwrap();
+        let r = SessionsHistoryTool
+            .execute(
+                serde_json::json!({"session_id": "nonexistent-session"}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(r.success);
         assert!(r.output.contains("No messages"));
     }
@@ -329,9 +376,15 @@ mod tests {
     #[tokio::test]
     async fn send_missing_fields() {
         let ctx = test_ctx();
-        let r1 = SessionsSendTool.execute(serde_json::json!({"session_id": "abc"}), &ctx).await.unwrap();
+        let r1 = SessionsSendTool
+            .execute(serde_json::json!({"session_id": "abc"}), &ctx)
+            .await
+            .unwrap();
         assert!(!r1.success);
-        let r2 = SessionsSendTool.execute(serde_json::json!({"message": "hi"}), &ctx).await.unwrap();
+        let r2 = SessionsSendTool
+            .execute(serde_json::json!({"message": "hi"}), &ctx)
+            .await
+            .unwrap();
         assert!(!r2.success);
     }
 

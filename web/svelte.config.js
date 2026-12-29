@@ -11,7 +11,7 @@ const config = {
 			strict: true
 		}),
 		paths: {
-			base: process.env.NODE_ENV === 'production' ? '/safe-agent' : ''
+			base: process.env.NODE_ENV === 'production' ? '/safeclaw' : ''
 		}
 	}
 };

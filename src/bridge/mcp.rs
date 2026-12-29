@@ -76,10 +76,7 @@ impl McpManager {
     }
 
     pub fn total_tools(&self) -> usize {
-        self.clients
-            .iter()
-            .map(|(_, c)| c.tool_infos().len())
-            .sum()
+        self.clients.iter().map(|(_, c)| c.tool_infos().len()).sum()
     }
 
     async fn connect_one(entry: &McpServerEntry) -> crate::error::Result<McpClient> {

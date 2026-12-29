@@ -54,7 +54,7 @@ mod tests {
     use super::*;
     use keyring::{mock, set_default_credential_builder};
     use std::collections::HashMap;
-    use std::sync::{Arc, Mutex, OnceLock, Once};
+    use std::sync::{Arc, Mutex, Once, OnceLock};
 
     // `mock::default_credential_builder()` allocates a fresh in-memory store
     // each time it's called. Tests run in parallel on separate threads, so

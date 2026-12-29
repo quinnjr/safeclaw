@@ -38,12 +38,9 @@ impl Agent {
         agent_id: &str,
         max_turns: usize,
     ) -> Result<String> {
-        let persona = super::personas::get_persona(
-            &self.ctx.db,
-            agent_id,
-            &self.config.core_personality,
-        )
-        .await;
+        let persona =
+            super::personas::get_persona(&self.ctx.db, agent_id, &self.config.core_personality)
+                .await;
 
         info!(
             session_id,
@@ -61,10 +58,10 @@ impl Agent {
             }
 
             // Check if the last message is from the assistant (nothing to process)
-            if let Some(last) = messages.last() {
-                if last.0 == "assistant" {
-                    break;
-                }
+            if let Some(last) = messages.last()
+                && last.0 == "assistant"
+            {
+                break;
             }
 
             let prompt = build_session_prompt(&persona, &messages);
@@ -96,14 +93,14 @@ impl Agent {
             let mut results = Vec::new();
             for call in &parsed.tool_calls {
                 // Check if the persona restricts tool access
-                if let Some(ref allowed) = persona.allowed_tools() {
-                    if !allowed.contains(&call.tool.as_str()) {
-                        results.push(format!(
-                            "[{} skipped] not in persona's allowed tools",
-                            call.tool
-                        ));
-                        continue;
-                    }
+                if let Some(ref allowed) = persona.allowed_tools()
+                    && !allowed.contains(&call.tool.as_str())
+                {
+                    results.push(format!(
+                        "[{} skipped] not in persona's allowed tools",
+                        call.tool
+                    ));
+                    continue;
                 }
 
                 if self.auto_approve.contains(call.tool.as_str()) {
@@ -169,10 +166,7 @@ impl Agent {
     }
 
     /// Get session message history.
-    async fn get_session_messages(
-        &self,
-        session_id: &str,
-    ) -> Result<Vec<(String, String)>> {
+    async fn get_session_messages(&self, session_id: &str) -> Result<Vec<(String, String)>> {
         let db = self.ctx.db_read.lock().await;
         let mut stmt = db.prepare(
             "SELECT role, content FROM session_messages

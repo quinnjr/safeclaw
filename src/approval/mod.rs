@@ -87,7 +87,9 @@ impl ApprovalQueue {
         )?;
         if count > 0 {
             db.execute(
-                &format!("UPDATE agent_stats SET total_approved = total_approved + {count} WHERE id = 1"),
+                &format!(
+                    "UPDATE agent_stats SET total_approved = total_approved + {count} WHERE id = 1"
+                ),
                 [],
             )?;
         }
@@ -104,7 +106,9 @@ impl ApprovalQueue {
         )?;
         if count > 0 {
             db.execute(
-                &format!("UPDATE agent_stats SET total_rejected = total_rejected + {count} WHERE id = 1"),
+                &format!(
+                    "UPDATE agent_stats SET total_rejected = total_rejected + {count} WHERE id = 1"
+                ),
                 [],
             )?;
         }
@@ -236,7 +240,10 @@ mod tests {
     async fn test_approve() {
         let db = setup_db();
         let queue = ApprovalQueue::new(db, 3600);
-        let id = queue.propose(serde_json::json!({}), "r", "c").await.unwrap();
+        let id = queue
+            .propose(serde_json::json!({}), "r", "c")
+            .await
+            .unwrap();
         queue.approve(&id).await.unwrap();
         let pending = queue.list_pending().await.unwrap();
         assert!(pending.is_empty());
@@ -249,7 +256,10 @@ mod tests {
     async fn test_reject() {
         let db = setup_db();
         let queue = ApprovalQueue::new(db, 3600);
-        let id = queue.propose(serde_json::json!({}), "r", "c").await.unwrap();
+        let id = queue
+            .propose(serde_json::json!({}), "r", "c")
+            .await
+            .unwrap();
         queue.reject(&id).await.unwrap();
         let pending = queue.list_pending().await.unwrap();
         assert!(pending.is_empty());
@@ -269,8 +279,14 @@ mod tests {
     async fn test_approve_all() {
         let db = setup_db();
         let queue = ApprovalQueue::new(db, 3600);
-        queue.propose(serde_json::json!({}), "r1", "c").await.unwrap();
-        queue.propose(serde_json::json!({}), "r2", "c").await.unwrap();
+        queue
+            .propose(serde_json::json!({}), "r1", "c")
+            .await
+            .unwrap();
+        queue
+            .propose(serde_json::json!({}), "r2", "c")
+            .await
+            .unwrap();
         let count = queue.approve_all().await.unwrap();
         assert_eq!(count, 2);
         let pending = queue.list_pending().await.unwrap();
@@ -281,7 +297,10 @@ mod tests {
     async fn test_reject_all() {
         let db = setup_db();
         let queue = ApprovalQueue::new(db, 3600);
-        queue.propose(serde_json::json!({}), "r1", "c").await.unwrap();
+        queue
+            .propose(serde_json::json!({}), "r1", "c")
+            .await
+            .unwrap();
         let count = queue.reject_all().await.unwrap();
         assert_eq!(count, 1);
         let pending = queue.list_pending().await.unwrap();
@@ -300,8 +319,14 @@ mod tests {
     async fn test_next_approved_fifo() {
         let db = setup_db();
         let queue = ApprovalQueue::new(db, 3600);
-        let id1 = queue.propose(serde_json::json!({"n":1}), "r", "c").await.unwrap();
-        let id2 = queue.propose(serde_json::json!({"n":2}), "r", "c").await.unwrap();
+        let id1 = queue
+            .propose(serde_json::json!({"n":1}), "r", "c")
+            .await
+            .unwrap();
+        let id2 = queue
+            .propose(serde_json::json!({"n":2}), "r", "c")
+            .await
+            .unwrap();
         queue.approve_all().await.unwrap();
         let first = queue.next_approved().await.unwrap().unwrap();
         assert_eq!(first.id, id1);
@@ -314,7 +339,10 @@ mod tests {
     async fn test_mark_executed() {
         let db = setup_db();
         let queue = ApprovalQueue::new(db, 3600);
-        let id = queue.propose(serde_json::json!({}), "r", "c").await.unwrap();
+        let id = queue
+            .propose(serde_json::json!({}), "r", "c")
+            .await
+            .unwrap();
         queue.approve(&id).await.unwrap();
         queue.mark_executed(&id, true).await.unwrap();
         let next = queue.next_approved().await.unwrap();
@@ -325,7 +353,10 @@ mod tests {
     async fn test_expire_stale() {
         let db = setup_db();
         let queue = ApprovalQueue::new(db.clone(), 3600);
-        let id = queue.propose(serde_json::json!({}), "r", "c").await.unwrap();
+        let id = queue
+            .propose(serde_json::json!({}), "r", "c")
+            .await
+            .unwrap();
         {
             let conn = db.lock().await;
             conn.execute(

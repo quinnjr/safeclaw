@@ -1,7 +1,7 @@
 use tracing::debug;
 
 use crate::error::Result;
-use crate::tools::{ToolCall, ToolOutput, ToolRegistry, ToolContext};
+use crate::tools::{ToolCall, ToolContext, ToolOutput, ToolRegistry};
 
 /// Parse a ToolCall from the approval queue's stored JSON.
 pub fn parse_tool_call(value: &serde_json::Value) -> Result<ToolCall> {

@@ -162,7 +162,10 @@ impl KnowledgeGraph {
         let relation_clause = if relations.is_empty() {
             String::new()
         } else {
-            let placeholders: Vec<String> = relations.iter().map(|r| format!("'{}'", r.replace('\'', "''"))).collect();
+            let placeholders: Vec<String> = relations
+                .iter()
+                .map(|r| format!("'{}'", r.replace('\'', "''")))
+                .collect();
             format!("AND e.relation IN ({})", placeholders.join(", "))
         };
 
@@ -240,6 +243,32 @@ impl KnowledgeGraph {
     }
 }
 
+fn map_edge_node(row: &rusqlite::Row) -> rusqlite::Result<(KnowledgeEdge, KnowledgeNode)> {
+    let metadata_str: String = row.get(5)?;
+    let metadata = serde_json::from_str(&metadata_str)
+        .unwrap_or(serde_json::Value::Object(Default::default()));
+    Ok((
+        KnowledgeEdge {
+            id: row.get(0)?,
+            source_id: row.get(1)?,
+            target_id: row.get(2)?,
+            relation: row.get(3)?,
+            weight: row.get(4)?,
+            metadata,
+            created_at: row.get(6)?,
+        },
+        KnowledgeNode {
+            id: row.get(7)?,
+            label: row.get(8)?,
+            node_type: row.get(9)?,
+            content: row.get(10)?,
+            confidence: row.get(11)?,
+            created_at: row.get(12)?,
+            updated_at: row.get(13)?,
+        },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,7 +279,10 @@ mod tests {
         let db = test_db();
         let db_read = db.clone();
         let kg = KnowledgeGraph::new(db, db_read);
-        let id = kg.add_node("Rust", "language", "Systems programming lang", 0.9).await.unwrap();
+        let id = kg
+            .add_node("Rust", "language", "Systems programming lang", 0.9)
+            .await
+            .unwrap();
         assert!(id > 0);
         let node = kg.get_node(id).await.unwrap();
         assert_eq!(node.label, "Rust");
@@ -294,8 +326,12 @@ mod tests {
         let db = test_db();
         let db_read = db.clone();
         let kg = KnowledgeGraph::new(db, db_read);
-        kg.add_node("Tokio runtime", "library", "Async runtime for Rust", 1.0).await.unwrap();
-        kg.add_node("Axum web", "library", "Web framework", 1.0).await.unwrap();
+        kg.add_node("Tokio runtime", "library", "Async runtime for Rust", 1.0)
+            .await
+            .unwrap();
+        kg.add_node("Axum web", "library", "Web framework", 1.0)
+            .await
+            .unwrap();
         let results = kg.search("Tokio", 10).await.unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].label, "Tokio runtime");
@@ -340,29 +376,4 @@ mod tests {
         let (_, edge_count) = kg.stats().await.unwrap();
         assert_eq!(edge_count, 1);
     }
-}
-
-fn map_edge_node(row: &rusqlite::Row) -> rusqlite::Result<(KnowledgeEdge, KnowledgeNode)> {
-    let metadata_str: String = row.get(5)?;
-    let metadata = serde_json::from_str(&metadata_str).unwrap_or(serde_json::Value::Object(Default::default()));
-    Ok((
-        KnowledgeEdge {
-            id: row.get(0)?,
-            source_id: row.get(1)?,
-            target_id: row.get(2)?,
-            relation: row.get(3)?,
-            weight: row.get(4)?,
-            metadata,
-            created_at: row.get(6)?,
-        },
-        KnowledgeNode {
-            id: row.get(7)?,
-            label: row.get(8)?,
-            node_type: row.get(9)?,
-            content: row.get(10)?,
-            confidence: row.get(11)?,
-            created_at: row.get(12)?,
-            updated_at: row.get(13)?,
-        },
-    ))
 }

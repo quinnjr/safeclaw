@@ -5,7 +5,7 @@ use crate::goals::{GoalManager, GoalStatus, TaskStatus};
 use crate::llm::GenerateContext;
 use crate::tools::ToolCall;
 
-use super::{truncate_preview, Agent};
+use super::{Agent, truncate_preview};
 
 impl Agent {
     /// Maintenance tick: expire stale actions, run cron jobs, process goals.
@@ -27,10 +27,10 @@ impl Agent {
         }
 
         // Process pending sessions (multi-agent)
-        if self.config.sessions.enabled {
-            if let Err(e) = self.process_pending_sessions().await {
-                error!(err = %e, "session processing failed");
-            }
+        if self.config.sessions.enabled
+            && let Err(e) = self.process_pending_sessions().await
+        {
+            error!(err = %e, "session processing failed");
         }
 
         // Memory consolidation: periodically summarize old memories
@@ -49,10 +49,9 @@ impl Agent {
         let age_days = self.config.memory.consolidation_age_days;
         let batch = self.config.memory.consolidation_batch_size;
 
-        let pending = crate::memory::consolidation::pending_consolidation_count(
-            self.memory.db(),
-            age_days,
-        ).await?;
+        let pending =
+            crate::memory::consolidation::pending_consolidation_count(self.memory.db(), age_days)
+                .await?;
 
         if pending == 0 {
             return Ok(());
@@ -65,7 +64,8 @@ impl Agent {
             &self.llm,
             age_days,
             batch,
-        ).await?;
+        )
+        .await?;
 
         if consolidated > 0 {
             info!(consolidated, "archival memories consolidated");
@@ -86,7 +86,10 @@ impl Agent {
             return Ok(());
         }
 
-        debug!(active_goals = active_count, "checking for actionable goal tasks");
+        debug!(
+            active_goals = active_count,
+            "checking for actionable goal tasks"
+        );
 
         // Find the highest-priority actionable task
         let actionable = goal_mgr.next_actionable_task().await?;
@@ -174,8 +177,7 @@ impl Agent {
 
         // Check if this goal just completed so we can run self-reflection
         let updated_goal = goal_mgr.get_goal(&goal.id).await?;
-        if updated_goal.status == GoalStatus::Completed
-            || updated_goal.status == GoalStatus::Failed
+        if updated_goal.status == GoalStatus::Completed || updated_goal.status == GoalStatus::Failed
         {
             self.run_self_reflection(&goal_mgr, &updated_goal).await;
         }
@@ -190,10 +192,7 @@ impl Agent {
     }
 
     /// Execute a tool call specified in the task's `tool_call` JSON field.
-    async fn execute_goal_tool_call(
-        &self,
-        tc_json: &serde_json::Value,
-    ) -> (bool, String) {
+    async fn execute_goal_tool_call(&self, tc_json: &serde_json::Value) -> (bool, String) {
         let tool = tc_json
             .get("tool")
             .and_then(|v| v.as_str())
@@ -233,10 +232,7 @@ impl Agent {
              Current task: {}\nTask description: {}\n\n\
              Complete this task. Use tools if needed. \
              Provide a concise result summary.",
-            goal.title,
-            goal.description,
-            task.title,
-            task.description,
+            goal.title, goal.description, task.title, task.description,
         );
 
         // Send typing indicators
@@ -299,11 +295,7 @@ impl Agent {
     }
 
     /// After a goal completes or fails, ask the LLM to reflect on the result.
-    async fn run_self_reflection(
-        &self,
-        goal_mgr: &GoalManager,
-        goal: &crate::goals::Goal,
-    ) {
+    async fn run_self_reflection(&self, goal_mgr: &GoalManager, goal: &crate::goals::Goal) {
         let tasks = match goal_mgr.get_tasks(&goal.id).await {
             Ok(t) => t,
             Err(_) => return,
@@ -426,9 +418,7 @@ impl Agent {
 
             match super::actions::execute_tool_call(&self.tools, &self.ctx, &call).await {
                 Ok(output) => {
-                    self.approval_queue
-                        .mark_executed(&action.id, true)
-                        .await?;
+                    self.approval_queue.mark_executed(&action.id, true).await?;
 
                     let status = if output.success { "success" } else { "error" };
                     let preview = truncate_preview(&output.output, 200);
@@ -438,10 +428,7 @@ impl Agent {
                     );
 
                     // Store the result in conversation history
-                    self.memory
-                        .conversation
-                        .append("system", &summary)
-                        .await?;
+                    self.memory.conversation.append("system", &summary).await?;
 
                     result_summaries.push(summary);
                     executed_any = true;
@@ -464,18 +451,10 @@ impl Agent {
                     );
                 }
                 Err(e) => {
-                    self.approval_queue
-                        .mark_executed(&action.id, false)
-                        .await?;
+                    self.approval_queue.mark_executed(&action.id, false).await?;
 
-                    let summary = format!(
-                        "[Approved tool result: {} (error)]\n{}",
-                        call.tool, e
-                    );
-                    self.memory
-                        .conversation
-                        .append("system", &summary)
-                        .await?;
+                    let summary = format!("[Approved tool result: {} (error)]\n{}", call.tool, e);
+                    self.memory.conversation.append("system", &summary).await?;
 
                     result_summaries.push(summary);
                     executed_any = true;
@@ -527,10 +506,7 @@ impl Agent {
 
             match self.llm.generate(&gen_ctx).await {
                 Ok(reply) => {
-                    self.memory
-                        .conversation
-                        .append("assistant", &reply)
-                        .await?;
+                    self.memory.conversation.append("assistant", &reply).await?;
 
                     // Send the follow-up reply to the user via messaging
                     self.ctx.messaging.send_all(&reply).await;

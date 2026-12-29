@@ -30,7 +30,12 @@ impl ConversationMemory {
     }
 
     /// Append a message with an optional user_id for multi-user isolation.
-    pub async fn append_with_user(&self, role: &str, content: &str, user_id: Option<&str>) -> Result<()> {
+    pub async fn append_with_user(
+        &self,
+        role: &str,
+        content: &str,
+        user_id: Option<&str>,
+    ) -> Result<()> {
         let db = self.db.lock().await;
         db.execute(
             "INSERT INTO conversation_history (role, content, user_id) VALUES (?1, ?2, ?3)",
@@ -109,7 +114,6 @@ impl ConversationMemory {
         messages.reverse();
         Ok(messages)
     }
-
 }
 
 #[cfg(test)]

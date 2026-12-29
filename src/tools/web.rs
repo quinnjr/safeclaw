@@ -61,10 +61,7 @@ impl Tool for WebSearchTool {
         debug!(query, limit, "searching DuckDuckGo");
 
         // Use DuckDuckGo HTML search (no API key needed)
-        let url = format!(
-            "https://html.duckduckgo.com/html/?q={}",
-            urlencoding(query)
-        );
+        let url = format!("https://html.duckduckgo.com/html/?q={}", urlencoding(query));
 
         let resp = ctx
             .http_client
@@ -123,7 +120,7 @@ fn parse_ddg_html(html: &str, limit: usize) -> Vec<(String, String, String)> {
                 url.split("uddg=")
                     .nth(1)
                     .and_then(|s| s.split('&').next())
-                    .map(|s| urldecoding(s))
+                    .map(urldecoding)
                     .unwrap_or(url)
             } else {
                 url
@@ -256,7 +253,11 @@ impl Tool for WebFetchTool {
                 };
 
                 let truncated = if text.len() > max_chars {
-                    format!("{}...\n[truncated at {} chars]", &text[..max_chars], max_chars)
+                    format!(
+                        "{}...\n[truncated at {} chars]",
+                        &text[..max_chars],
+                        max_chars
+                    )
                 } else {
                     text
                 };

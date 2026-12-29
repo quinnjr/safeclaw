@@ -89,8 +89,7 @@ pub fn verify_totp(secret_base32: &str, code: &str) -> bool {
 fn compute_totp(secret: &[u8], time_step: u64) -> String {
     let time_bytes = time_step.to_be_bytes();
 
-    let mut mac = HmacSha1::new_from_slice(secret)
-        .expect("HMAC can take key of any size");
+    let mut mac = HmacSha1::new_from_slice(secret).expect("HMAC can take key of any size");
     mac.update(&time_bytes);
     let result = mac.finalize().into_bytes();
     let hash = result.as_slice();
@@ -146,7 +145,7 @@ const CHALLENGE_EXPIRY_SECS: u64 = 5 * 60;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ChallengeClaims {
-    pub sub: String,       // "2fa_challenge"
+    pub sub: String, // "2fa_challenge"
     pub user_id: String,
     pub exp: u64,
     pub iat: u64,
@@ -207,7 +206,8 @@ impl PasskeyManager {
 
         let builder = WebauthnBuilder::new(rp_id, &origin)
             .map_err(|e| SafeAgentError::Config(format!("WebAuthn builder error: {e}")))?;
-        let webauthn = builder.build()
+        let webauthn = builder
+            .build()
             .map_err(|e| SafeAgentError::Config(format!("WebAuthn build error: {e}")))?;
 
         Ok(Self {
@@ -225,19 +225,18 @@ impl PasskeyManager {
         username: &str,
         display_name: &str,
     ) -> Result<CreationChallengeResponse> {
-        let user_uuid = Uuid::parse_str(user_id)
-            .unwrap_or_else(|_| Uuid::new_v4());
+        let user_uuid = Uuid::parse_str(user_id).unwrap_or_else(|_| Uuid::new_v4());
 
         // Get existing passkeys for this user to avoid re-registration
         let existing = self.get_passkeys_for_user(user_id).await;
-        let exclude: Vec<CredentialID> = existing.iter()
-            .map(|pk| pk.cred_id().clone())
-            .collect();
+        let exclude: Vec<CredentialID> = existing.iter().map(|pk| pk.cred_id().clone()).collect();
 
         let (ccr, reg_state) = self
             .webauthn
             .start_passkey_registration(user_uuid, username, display_name, Some(exclude))
-            .map_err(|e| SafeAgentError::Config(format!("passkey registration start failed: {e}")))?;
+            .map_err(|e| {
+                SafeAgentError::Config(format!("passkey registration start failed: {e}"))
+            })?;
 
         // Store the registration state temporarily (5 min TTL)
         let mut states = self.reg_states.lock().await;
@@ -257,7 +256,8 @@ impl PasskeyManager {
         name: &str,
     ) -> Result<()> {
         let mut states = self.reg_states.lock().await;
-        let (reg_state, _) = states.remove(user_id)
+        let (reg_state, _) = states
+            .remove(user_id)
             .ok_or_else(|| SafeAgentError::Config("no pending registration".into()))?;
 
         let passkey = self
@@ -281,10 +281,7 @@ impl PasskeyManager {
     }
 
     /// Start passkey authentication for a user.
-    pub async fn start_authentication(
-        &self,
-        user_id: &str,
-    ) -> Result<RequestChallengeResponse> {
+    pub async fn start_authentication(&self, user_id: &str) -> Result<RequestChallengeResponse> {
         let passkeys = self.get_passkeys_for_user(user_id).await;
         if passkeys.is_empty() {
             return Err(SafeAgentError::Config("no passkeys registered".into()));
@@ -309,7 +306,8 @@ impl PasskeyManager {
         credential: &PublicKeyCredential,
     ) -> Result<()> {
         let mut states = self.auth_states.lock().await;
-        let (auth_state, _) = states.remove(user_id)
+        let (auth_state, _) = states
+            .remove(user_id)
             .ok_or_else(|| SafeAgentError::Config("no pending authentication".into()))?;
 
         let auth_result = self
@@ -346,7 +344,9 @@ impl PasskeyManager {
     pub async fn list_passkeys(&self, user_id: &str) -> Vec<PasskeyInfo> {
         let db = self.db.lock().await;
         let mut stmt = db
-            .prepare("SELECT id, name, created_at FROM passkeys WHERE user_id = ?1 ORDER BY created_at")
+            .prepare(
+                "SELECT id, name, created_at FROM passkeys WHERE user_id = ?1 ORDER BY created_at",
+            )
             .unwrap();
         stmt.query_map([user_id], |row| {
             Ok(PasskeyInfo {
@@ -423,7 +423,9 @@ impl UserManager {
 
     /// Enable TOTP after verifying a code.
     pub async fn enable_totp(&self, user_id: &str, code: &str) -> Result<()> {
-        let secret = self.get_totp_secret(user_id).await
+        let secret = self
+            .get_totp_secret(user_id)
+            .await
             .ok_or_else(|| SafeAgentError::Config("TOTP not set up".into()))?;
 
         if !verify_totp(&secret, code) {
@@ -460,19 +462,21 @@ impl UserManager {
             [user_id],
             |row| row.get::<_, i32>(0),
         )
-        .unwrap_or(0) == 1
+        .unwrap_or(0)
+            == 1
     }
 
     /// Get the TOTP secret for a user (decrypted).
     async fn get_totp_secret(&self, user_id: &str) -> Option<String> {
         let db = self.db.lock().await;
-        let stored: Option<String> = db.query_row(
-            "SELECT totp_secret FROM users WHERE id = ?1",
-            [user_id],
-            |row| row.get(0),
-        )
-        .ok()
-        .flatten();
+        let stored: Option<String> = db
+            .query_row(
+                "SELECT totp_secret FROM users WHERE id = ?1",
+                [user_id],
+                |row| row.get(0),
+            )
+            .ok()
+            .flatten();
 
         // Decrypt if present
         stored.and_then(|v| self.enc.decrypt(&v).ok())
@@ -498,7 +502,9 @@ impl UserManager {
             .ok()
             .flatten();
 
-        let Some(encrypted) = stored else { return false };
+        let Some(encrypted) = stored else {
+            return false;
+        };
         // Decrypt
         let json = match self.enc.decrypt(&encrypted) {
             Ok(v) => v,
@@ -534,7 +540,9 @@ mod tests {
         assert!(!secret.is_empty());
 
         // Compute the current code and verify it
-        let secret_bytes = data_encoding::BASE32_NOPAD.decode(secret.as_bytes()).unwrap();
+        let secret_bytes = data_encoding::BASE32_NOPAD
+            .decode(secret.as_bytes())
+            .unwrap();
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

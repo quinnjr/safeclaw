@@ -7,8 +7,8 @@ use crate::agent::Agent;
 use crate::config::SlackConfig;
 use crate::error::{Result, SafeAgentError};
 
-use super::rich::{self, RichContent};
-use super::{split_message, MessagingBackend};
+use super::rich::RichContent;
+use super::{MessagingBackend, split_message};
 
 /// Slack workspace bot backend using the Slack Web API.
 ///
@@ -28,6 +28,7 @@ impl SlackBackend {
     }
 
     /// Post a message with Block Kit blocks for rich content.
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     async fn post_blocks(
         &self,
         channel: &str,
@@ -205,54 +206,54 @@ pub async fn handle_slack_event(
     }
 
     // Event callback
-    if payload.get("type").and_then(|v| v.as_str()) == Some("event_callback") {
-        if let Some(event) = payload.get("event") {
-            let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    if payload.get("type").and_then(|v| v.as_str()) == Some("event_callback")
+        && let Some(event) = payload.get("event")
+    {
+        let event_type = event.get("type").and_then(|v| v.as_str()).unwrap_or("");
 
-            if event_type == "message" || event_type == "app_mention" {
-                let text = event
-                    .get("text")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let channel = event
-                    .get("channel")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let user = event
-                    .get("user")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
+        if event_type == "message" || event_type == "app_mention" {
+            let text = event
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let channel = event
+                .get("channel")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let user = event
+                .get("user")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
 
-                // Skip bot messages
-                if event.get("bot_id").is_some()
-                    || event.get("subtype").and_then(|v| v.as_str()) == Some("bot_message")
-                {
-                    return serde_json::json!({"ok": true});
-                }
-
-                // Authorization: check allowed channels
-                if !config.allowed_channel_ids.is_empty()
-                    && !config.allowed_channel_ids.contains(&channel)
-                {
-                    debug!(channel, "slack message from unauthorized channel");
-                    return serde_json::json!({"ok": true});
-                }
-
-                info!(channel, user, "slack message received");
-                tokio::spawn(async move {
-                    match agent.handle_message_as(&text, None).await {
-                        Ok(_reply) => {
-                            info!("slack message processed");
-                        }
-                        Err(e) => {
-                            error!(err = %e, "slack message processing failed");
-                        }
-                    }
-                });
+            // Skip bot messages
+            if event.get("bot_id").is_some()
+                || event.get("subtype").and_then(|v| v.as_str()) == Some("bot_message")
+            {
+                return serde_json::json!({"ok": true});
             }
+
+            // Authorization: check allowed channels
+            if !config.allowed_channel_ids.is_empty()
+                && !config.allowed_channel_ids.contains(&channel)
+            {
+                debug!(channel, "slack message from unauthorized channel");
+                return serde_json::json!({"ok": true});
+            }
+
+            info!(channel, user, "slack message received");
+            tokio::spawn(async move {
+                match agent.handle_message_as(&text, None).await {
+                    Ok(_reply) => {
+                        info!("slack message processed");
+                    }
+                    Err(e) => {
+                        error!(err = %e, "slack message processing failed");
+                    }
+                }
+            });
         }
     }
 

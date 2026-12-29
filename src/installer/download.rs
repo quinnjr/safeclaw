@@ -1,10 +1,10 @@
 use std::io::{Cursor, Read};
 use std::path::Path;
 
-use tracing::{info, error};
+use tracing::{error, info};
 
-use crate::error::{Result, SafeAgentError};
 use super::registry::ArchiveFormat;
+use crate::error::{Result, SafeAgentError};
 
 /// Detect the platform architecture string for download URLs.
 ///
@@ -29,16 +29,22 @@ pub async fn fetch_url(url: &str) -> Result<Vec<u8>> {
         .build()
         .map_err(|e| SafeAgentError::Config(format!("http client error: {e}")))?;
 
-    let resp = client.get(url).send().await
+    let resp = client
+        .get(url)
+        .send()
+        .await
         .map_err(|e| SafeAgentError::Config(format!("download failed: {e}")))?;
 
     if !resp.status().is_success() {
         return Err(SafeAgentError::Config(format!(
-            "download returned HTTP {}", resp.status()
+            "download returned HTTP {}",
+            resp.status()
         )));
     }
 
-    let bytes = resp.bytes().await
+    let bytes = resp
+        .bytes()
+        .await
         .map_err(|e| SafeAgentError::Config(format!("download read error: {e}")))?;
 
     info!(bytes = bytes.len(), "download complete");
@@ -58,43 +64,39 @@ pub fn extract_binary(
     // Ensure parent directory exists
     if let Some(parent) = dest_path.parent() {
         std::fs::create_dir_all(parent)
-            .map_err(|e| SafeAgentError::Config(format!(
-                "failed to create install dir: {e}"
-            )))?;
+            .map_err(|e| SafeAgentError::Config(format!("failed to create install dir: {e}")))?;
     }
 
     match format {
         ArchiveFormat::None => {
             std::fs::write(dest_path, data)
-                .map_err(|e| SafeAgentError::Config(format!(
-                    "failed to write binary: {e}"
-                )))?;
+                .map_err(|e| SafeAgentError::Config(format!("failed to write binary: {e}")))?;
         }
         ArchiveFormat::TarGz => {
             let decoder = flate2::read::GzDecoder::new(Cursor::new(data));
             let mut archive = tar::Archive::new(decoder);
 
             let mut found = false;
-            for entry in archive.entries()
+            for entry in archive
+                .entries()
                 .map_err(|e| SafeAgentError::Config(format!("tar read error: {e}")))?
             {
-                let mut entry = entry
-                    .map_err(|e| SafeAgentError::Config(format!("tar entry error: {e}")))?;
+                let mut entry =
+                    entry.map_err(|e| SafeAgentError::Config(format!("tar entry error: {e}")))?;
 
-                let path = entry.path()
+                let path = entry
+                    .path()
                     .map_err(|e| SafeAgentError::Config(format!("tar path error: {e}")))?;
 
                 // Match on filename (last component) since archives may have directory prefixes
                 if path.file_name().and_then(|f| f.to_str()) == Some(binary_name) {
                     let mut buf = Vec::new();
-                    entry.read_to_end(&mut buf)
-                        .map_err(|e| SafeAgentError::Config(format!(
-                            "tar extract error: {e}"
-                        )))?;
-                    std::fs::write(dest_path, &buf)
-                        .map_err(|e| SafeAgentError::Config(format!(
-                            "failed to write extracted binary: {e}"
-                        )))?;
+                    entry
+                        .read_to_end(&mut buf)
+                        .map_err(|e| SafeAgentError::Config(format!("tar extract error: {e}")))?;
+                    std::fs::write(dest_path, &buf).map_err(|e| {
+                        SafeAgentError::Config(format!("failed to write extracted binary: {e}"))
+                    })?;
                     found = true;
                     break;
                 }
@@ -113,22 +115,18 @@ pub fn extract_binary(
 
             let mut found = false;
             for i in 0..archive.len() {
-                let mut file = archive.by_index(i)
-                    .map_err(|e| SafeAgentError::Config(format!(
-                        "zip entry error: {e}"
-                    )))?;
+                let mut file = archive
+                    .by_index(i)
+                    .map_err(|e| SafeAgentError::Config(format!("zip entry error: {e}")))?;
 
                 let name = file.name().rsplit('/').next().unwrap_or(file.name());
                 if name == binary_name {
                     let mut buf = Vec::new();
                     file.read_to_end(&mut buf)
-                        .map_err(|e| SafeAgentError::Config(format!(
-                            "zip extract error: {e}"
-                        )))?;
-                    std::fs::write(dest_path, &buf)
-                        .map_err(|e| SafeAgentError::Config(format!(
-                            "failed to write extracted binary: {e}"
-                        )))?;
+                        .map_err(|e| SafeAgentError::Config(format!("zip extract error: {e}")))?;
+                    std::fs::write(dest_path, &buf).map_err(|e| {
+                        SafeAgentError::Config(format!("failed to write extracted binary: {e}"))
+                    })?;
                     found = true;
                     break;
                 }
@@ -147,10 +145,9 @@ pub fn extract_binary(
     {
         use std::os::unix::fs::PermissionsExt;
         let perms = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(dest_path, perms)
-            .map_err(|e| SafeAgentError::Config(format!(
-                "failed to set executable permission: {e}"
-            )))?;
+        std::fs::set_permissions(dest_path, perms).map_err(|e| {
+            SafeAgentError::Config(format!("failed to set executable permission: {e}"))
+        })?;
     }
 
     info!(path = %dest_path.display(), "binary installed");

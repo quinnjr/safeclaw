@@ -197,21 +197,24 @@ impl Tool for BrowserTool {
                     return Ok(ToolOutput::error("url is required for navigate"));
                 }
 
-                let nav_result = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    async {
-                        let page = state.browser.new_page(url).await.map_err(|e| {
-                            format!("Browser error: {e}")
-                        })?;
-                        let title = page.get_title().await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
-                        let current_url = page.url().await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
-                        Ok::<_, String>((title, current_url))
-                    },
-                )
+                let nav_result = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                    let page = state
+                        .browser
+                        .new_page(url)
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?;
+                    let title = page
+                        .get_title()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
+                    let current_url = page
+                        .url()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
+                    Ok::<_, String>((title, current_url))
+                })
                 .await;
 
                 match nav_result {
@@ -250,7 +253,11 @@ impl Tool for BrowserTool {
                 // Load the OAuth token from the database
                 let token = {
                     let db = ctx.db.lock().await;
-                    let acct = if account.is_empty() { "default" } else { account };
+                    let acct = if account.is_empty() {
+                        "default"
+                    } else {
+                        account
+                    };
                     db.query_row(
                         "SELECT access_token FROM oauth_tokens WHERE provider = ?1 AND account = ?2",
                         rusqlite::params![provider, acct],
@@ -269,19 +276,19 @@ impl Tool for BrowserTool {
                     }
                 };
 
-                let nav_result = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    async {
-                        let page = state.browser.new_page(url).await.map_err(|e| {
-                            format!("Browser error: {e}")
-                        })?;
+                let nav_result = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                    let page = state
+                        .browser
+                        .new_page(url)
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?;
 
-                        // Inject the OAuth token as an Authorization header via CDP
-                        // fetch.enable + requestPaused interception.
-                        // Simpler approach: set a cookie with the token and inject
-                        // via JS for APIs that accept Bearer tokens.
-                        let inject_script = format!(
-                            r#"
+                    // Inject the OAuth token as an Authorization header via CDP
+                    // fetch.enable + requestPaused interception.
+                    // Simpler approach: set a cookie with the token and inject
+                    // via JS for APIs that accept Bearer tokens.
+                    let inject_script = format!(
+                        r#"
                             (function() {{
                                 const origFetch = window.fetch;
                                 window.fetch = function(url, opts) {{
@@ -309,27 +316,26 @@ impl Tool for BrowserTool {
                                 }};
                             }})();
                             "#,
-                            token = access_token.replace('\\', "\\\\").replace('\'', "\\'"),
-                        );
+                        token = access_token.replace('\\', "\\\\").replace('\'', "\\'"),
+                    );
 
-                        page.evaluate(inject_script)
-                            .await
-                            .map_err(|e| format!("Browser error injecting auth: {e}"))?;
+                    page.evaluate(inject_script)
+                        .await
+                        .map_err(|e| format!("Browser error injecting auth: {e}"))?;
 
-                        let title = page
-                            .get_title()
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
-                        let current_url = page
-                            .url()
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
+                    let title = page
+                        .get_title()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
+                    let current_url = page
+                        .url()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
 
-                        Ok::<_, String>((title, current_url))
-                    },
-                )
+                    Ok::<_, String>((title, current_url))
+                })
                 .await;
 
                 match nav_result {
@@ -359,27 +365,24 @@ impl Tool for BrowserTool {
                 let filename = format!("{timestamp}.png");
                 let path = screenshot_dir.join(&filename);
 
-                let result = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    async {
-                        let page = Self::current_page(&state).await?;
-                        let png_bytes = page
-                            .screenshot(
-                                ScreenshotParams::builder()
-                                    .format(CaptureScreenshotFormat::Png)
-                                    .full_page(true)
-                                    .build(),
-                            )
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?;
+                let result = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                    let page = Self::current_page(&state).await?;
+                    let png_bytes = page
+                        .screenshot(
+                            ScreenshotParams::builder()
+                                .format(CaptureScreenshotFormat::Png)
+                                .full_page(true)
+                                .build(),
+                        )
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?;
 
-                        tokio::fs::write(&path, &png_bytes).await.map_err(|e| {
-                            format!("Browser error: failed to write screenshot: {e}")
-                        })?;
+                    tokio::fs::write(&path, &png_bytes)
+                        .await
+                        .map_err(|e| format!("Browser error: failed to write screenshot: {e}"))?;
 
-                        Ok::<_, String>(path.clone())
-                    },
-                )
+                    Ok::<_, String>(path.clone())
+                })
                 .await;
 
                 match result {
@@ -407,48 +410,45 @@ impl Tool for BrowserTool {
                 let filename = format!("{timestamp}.png");
                 let path = screenshot_dir.join(&filename);
 
-                let result = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    async {
-                        let page = Self::current_page(&state).await?;
+                let result = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                    let page = Self::current_page(&state).await?;
 
-                        // Take screenshot
-                        let png_bytes = page
-                            .screenshot(
-                                ScreenshotParams::builder()
-                                    .format(CaptureScreenshotFormat::Png)
-                                    .full_page(true)
-                                    .build(),
-                            )
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?;
+                    // Take screenshot
+                    let png_bytes = page
+                        .screenshot(
+                            ScreenshotParams::builder()
+                                .format(CaptureScreenshotFormat::Png)
+                                .full_page(true)
+                                .build(),
+                        )
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?;
 
-                        tokio::fs::write(&path, &png_bytes).await.map_err(|e| {
-                            format!("Browser error: failed to write screenshot: {e}")
-                        })?;
+                    tokio::fs::write(&path, &png_bytes)
+                        .await
+                        .map_err(|e| format!("Browser error: failed to write screenshot: {e}"))?;
 
-                        // Extract interactive elements with bounding boxes
-                        let element_map: String = page
-                            .evaluate(ELEMENT_MAP_SCRIPT)
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .into_value()
-                            .map_err(|e| format!("Browser error: {e}"))?;
+                    // Extract interactive elements with bounding boxes
+                    let element_map: String = page
+                        .evaluate(ELEMENT_MAP_SCRIPT)
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .into_value()
+                        .map_err(|e| format!("Browser error: {e}"))?;
 
-                        let page_title = page
-                            .get_title()
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
-                        let page_url = page
-                            .url()
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
+                    let page_title = page
+                        .get_title()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
+                    let page_url = page
+                        .url()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
 
-                        Ok::<_, String>((path.clone(), element_map, page_title, page_url))
-                    },
-                )
+                    Ok::<_, String>((path.clone(), element_map, page_title, page_url))
+                })
                 .await;
 
                 match result {
@@ -481,9 +481,7 @@ impl Tool for BrowserTool {
                     .get("selector")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default();
-                let element_index = params
-                    .get("element_index")
-                    .and_then(|v| v.as_i64());
+                let element_index = params.get("element_index").and_then(|v| v.as_i64());
 
                 if selector.is_empty() && element_index.is_none() {
                     return Ok(ToolOutput::error(
@@ -558,33 +556,33 @@ impl Tool for BrowserTool {
 
             // ── snapshot ────────────────────────────────────────────────
             "snapshot" => {
-                let result = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    async {
-                        let pages = state.browser.pages().await
-                            .map_err(|e| format!("Browser error: {e}"))?;
-                        let page = if let Some(p) = pages.into_iter().next() {
-                            p
-                        } else {
-                            return Ok::<_, String>("No page open. Use navigate first.".to_string());
-                        };
+                let result = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                    let pages = state
+                        .browser
+                        .pages()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?;
+                    let page = if let Some(p) = pages.into_iter().next() {
+                        p
+                    } else {
+                        return Ok::<_, String>("No page open. Use navigate first.".to_string());
+                    };
 
-                        let text: String = page
-                            .evaluate("document.body.innerText")
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .into_value()
-                            .map_err(|e| format!("Browser error: {e}"))?;
+                    let text: String = page
+                        .evaluate("document.body.innerText")
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .into_value()
+                        .map_err(|e| format!("Browser error: {e}"))?;
 
-                        let truncated = if text.len() > 8000 {
-                            format!("{}...\n[truncated at 8000 chars]", &text[..8000])
-                        } else {
-                            text
-                        };
+                    let truncated = if text.len() > 8000 {
+                        format!("{}...\n[truncated at 8000 chars]", &text[..8000])
+                    } else {
+                        text
+                    };
 
-                        Ok(truncated)
-                    },
-                )
+                    Ok(truncated)
+                })
                 .await;
 
                 match result {
@@ -606,25 +604,21 @@ impl Tool for BrowserTool {
                     return Ok(ToolOutput::error("script is required for evaluate"));
                 }
 
-                let result = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    async {
-                        let page = Self::current_page(&state).await?;
+                let result = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                    let page = Self::current_page(&state).await?;
 
-                        let eval_result = page
-                            .evaluate(script)
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?;
+                    let eval_result = page
+                        .evaluate(script)
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?;
 
-                        let value: serde_json::Value = eval_result
-                            .into_value()
-                            .unwrap_or(serde_json::Value::Null);
+                    let value: serde_json::Value =
+                        eval_result.into_value().unwrap_or(serde_json::Value::Null);
 
-                        Ok::<_, String>(serde_json::to_string_pretty(&value).unwrap_or_else(|_| {
-                            value.to_string()
-                        }))
-                    },
-                )
+                    Ok::<_, String>(
+                        serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string()),
+                    )
+                })
                 .await;
 
                 match result {
@@ -744,52 +738,44 @@ impl Tool for BrowserTool {
                     })
                     .unwrap_or_default();
 
-                let result = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    async {
-                        let page = Self::current_page(&state).await?;
+                let result = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+                    let page = Self::current_page(&state).await?;
 
-                        let page_url = page
-                            .url()
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
+                    let page_url = page
+                        .url()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
 
-                        if page_url.is_empty() || page_url == "about:blank" {
-                            return Err("No page open. Use navigate first.".to_string());
-                        }
+                    if page_url.is_empty() || page_url == "about:blank" {
+                        return Err("No page open. Use navigate first.".to_string());
+                    }
 
-                        let page_title = page
-                            .get_title()
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .unwrap_or_default();
+                    let page_title = page
+                        .get_title()
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .unwrap_or_default();
 
-                        // Extract a summary of the page content
-                        let page_text: String = page
-                            .evaluate(
-                                "(document.querySelector('meta[name=\"description\"]')?.content || \
+                    // Extract a summary of the page content
+                    let page_text: String = page
+                        .evaluate(
+                            "(document.querySelector('meta[name=\"description\"]')?.content || \
                                  document.body.innerText.substring(0, 1000)).trim()",
-                            )
-                            .await
-                            .map_err(|e| format!("Browser error: {e}"))?
-                            .into_value()
-                            .map_err(|e| format!("Browser error: {e}"))?;
+                        )
+                        .await
+                        .map_err(|e| format!("Browser error: {e}"))?
+                        .into_value()
+                        .map_err(|e| format!("Browser error: {e}"))?;
 
-                        let title = if custom_title.is_empty() {
-                            &page_title
-                        } else {
-                            custom_title
-                        };
+                    let title = if custom_title.is_empty() {
+                        &page_title
+                    } else {
+                        custom_title
+                    };
 
-                        Ok::<_, String>((
-                            page_url,
-                            title.to_string(),
-                            page_text,
-                            tags.clone(),
-                        ))
-                    },
-                )
+                    Ok::<_, String>((page_url, title.to_string(), page_text, tags.clone()))
+                })
                 .await;
 
                 let (url, title, description, tag_list) = match result {
@@ -798,7 +784,7 @@ impl Tool for BrowserTool {
                     Err(_) => {
                         return Ok(ToolOutput::error(
                             "Browser error: bookmark timed out after 30 seconds",
-                        ))
+                        ));
                     }
                 };
 
@@ -872,7 +858,9 @@ impl Tool for BrowserTool {
                 )))
             }
 
-            other => Ok(ToolOutput::error(format!("unknown browser action: {other}"))),
+            other => Ok(ToolOutput::error(format!(
+                "unknown browser action: {other}"
+            ))),
         }
     }
 }

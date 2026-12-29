@@ -76,11 +76,8 @@ impl Tool for ExecTool {
 
         let mut cmd = build_sandboxed_command(command, &work_dir, &ctx.trash);
 
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(timeout),
-            cmd.output(),
-        )
-        .await;
+        let result =
+            tokio::time::timeout(std::time::Duration::from_secs(timeout), cmd.output()).await;
 
         match result {
             Ok(Ok(output)) => {
@@ -199,7 +196,10 @@ mod tests {
     async fn exec_empty_command() {
         let ctx = test_ctx();
         let tool = ExecTool::new(30);
-        let r = tool.execute(serde_json::json!({"command": ""}), &ctx).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"command": ""}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("command is required"));
     }
@@ -209,10 +209,10 @@ mod tests {
     async fn exec_echo() {
         let ctx = test_ctx();
         let tool = ExecTool::new(10);
-        let r = tool.execute(
-            serde_json::json!({"command": "echo hello"}),
-            &ctx,
-        ).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"command": "echo hello"}), &ctx)
+            .await
+            .unwrap();
         assert!(r.success, "output: {}", r.output);
         assert!(r.output.contains("hello"));
         assert_eq!(r.metadata.unwrap()["exit_code"], 0);
@@ -223,10 +223,10 @@ mod tests {
     async fn exec_failing_command() {
         let ctx = test_ctx();
         let tool = ExecTool::new(10);
-        let r = tool.execute(
-            serde_json::json!({"command": "false"}),
-            &ctx,
-        ).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"command": "false"}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("exit code"));
     }
@@ -236,10 +236,13 @@ mod tests {
     async fn exec_timeout() {
         let ctx = test_ctx();
         let tool = ExecTool::new(1);
-        let r = tool.execute(
-            serde_json::json!({"command": "sleep 30", "timeout_secs": 1}),
-            &ctx,
-        ).await.unwrap();
+        let r = tool
+            .execute(
+                serde_json::json!({"command": "sleep 30", "timeout_secs": 1}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("timed out"));
     }
@@ -250,6 +253,11 @@ mod tests {
         assert_eq!(tool.name(), "exec");
         assert!(!tool.description().is_empty());
         let schema = tool.parameters_schema();
-        assert!(schema["required"].as_array().unwrap().contains(&serde_json::json!("command")));
+        assert!(
+            schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("command"))
+        );
     }
 }

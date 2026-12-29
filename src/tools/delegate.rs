@@ -81,10 +81,7 @@ impl Tool for DelegateTool {
             .get("label")
             .and_then(|v| v.as_str())
             .unwrap_or("delegation");
-        let wait = params
-            .get("wait")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
+        let wait = params.get("wait").and_then(|v| v.as_bool()).unwrap_or(true);
 
         if task.is_empty() {
             return Ok(ToolOutput::error("task is required"));

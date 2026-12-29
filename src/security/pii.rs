@@ -60,25 +60,67 @@ impl PiiScanner {
         let mut detections = Vec::new();
 
         // SSN: ###-##-####
-        scan_pattern(text, &mut detections, is_ssn, PiiCategory::Ssn, "SSN pattern");
+        scan_pattern(
+            text,
+            &mut detections,
+            is_ssn,
+            PiiCategory::Ssn,
+            "SSN pattern",
+        );
 
         // Credit card: 13-19 digit sequences (with optional dashes/spaces)
-        scan_pattern(text, &mut detections, is_credit_card, PiiCategory::CreditCard, "credit card number");
+        scan_pattern(
+            text,
+            &mut detections,
+            is_credit_card,
+            PiiCategory::CreditCard,
+            "credit card number",
+        );
 
         // API keys: long alphanumeric strings starting with common prefixes
-        scan_pattern(text, &mut detections, is_api_key, PiiCategory::ApiKey, "API key");
+        scan_pattern(
+            text,
+            &mut detections,
+            is_api_key,
+            PiiCategory::ApiKey,
+            "API key",
+        );
 
         // AWS access keys: AKIA followed by 16 alphanumeric chars
-        scan_pattern(text, &mut detections, is_aws_key, PiiCategory::AwsKey, "AWS access key");
+        scan_pattern(
+            text,
+            &mut detections,
+            is_aws_key,
+            PiiCategory::AwsKey,
+            "AWS access key",
+        );
 
         // Private keys: -----BEGIN (RSA|EC|PRIVATE|OPENSSH) KEY-----
-        scan_pattern(text, &mut detections, is_private_key, PiiCategory::PrivateKey, "private key");
+        scan_pattern(
+            text,
+            &mut detections,
+            is_private_key,
+            PiiCategory::PrivateKey,
+            "private key",
+        );
 
         // JWT tokens: eyJ... three base64 segments
-        scan_pattern(text, &mut detections, is_jwt, PiiCategory::JwtToken, "JWT token");
+        scan_pattern(
+            text,
+            &mut detections,
+            is_jwt,
+            PiiCategory::JwtToken,
+            "JWT token",
+        );
 
         // Password patterns: password=, passwd:, etc. followed by non-whitespace
-        scan_pattern(text, &mut detections, is_password_pattern, PiiCategory::Password, "password value");
+        scan_pattern(
+            text,
+            &mut detections,
+            is_password_pattern,
+            PiiCategory::Password,
+            "password value",
+        );
 
         if !detections.is_empty() {
             warn!(
@@ -90,7 +132,6 @@ impl PiiScanner {
 
         detections
     }
-
 }
 
 /// Scan text for a specific pattern type and add detections.
@@ -192,7 +233,9 @@ fn is_credit_card(text: &str, from: usize) -> Option<(usize, usize)> {
 }
 
 fn is_api_key(text: &str, from: usize) -> Option<(usize, usize)> {
-    let prefixes = ["sk-", "pk-", "api-", "key-", "sk_live_", "sk_test_", "rk-", "xoxb-", "xoxp-"];
+    let prefixes = [
+        "sk-", "pk-", "api-", "key-", "sk_live_", "sk_test_", "rk-", "xoxb-", "xoxp-",
+    ];
     for prefix in &prefixes {
         if let Some(pos) = text[from..].find(prefix) {
             let start = from + pos;
@@ -264,7 +307,14 @@ fn is_jwt(text: &str, from: usize) -> Option<(usize, usize)> {
 
 fn is_password_pattern(text: &str, from: usize) -> Option<(usize, usize)> {
     let lower = text[from..].to_lowercase();
-    let patterns = ["password=", "password:", "passwd=", "passwd:", "pass=", "secret="];
+    let patterns = [
+        "password=",
+        "password:",
+        "passwd=",
+        "passwd:",
+        "pass=",
+        "secret=",
+    ];
     for pattern in &patterns {
         if let Some(pos) = lower.find(pattern) {
             let value_start = from + pos + pattern.len();

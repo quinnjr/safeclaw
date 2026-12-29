@@ -64,25 +64,27 @@ impl BinaryInstaller {
 
     /// Ensure the install directory exists.
     pub fn ensure_install_dir(&self) -> Result<()> {
-        std::fs::create_dir_all(&self.install_dir)
-            .map_err(|e| SafeAgentError::Config(format!(
+        std::fs::create_dir_all(&self.install_dir).map_err(|e| {
+            SafeAgentError::Config(format!(
                 "failed to create install dir {}: {e}",
                 self.install_dir.display()
-            )))?;
+            ))
+        })?;
         Ok(())
     }
 
     /// List all known binaries with their install state.
     pub fn list(&self) -> Vec<BinaryInfo> {
         let states = self.load_state();
-        self.registry.iter().map(|def| {
-            BinaryInfo {
+        self.registry
+            .iter()
+            .map(|def| BinaryInfo {
                 name: def.name.clone(),
                 display_name: def.display_name.clone(),
                 description: def.description.clone(),
                 state: states.get(&def.name).cloned(),
-            }
-        }).collect()
+            })
+            .collect()
     }
 
     /// Get info for a single binary.
@@ -99,32 +101,36 @@ impl BinaryInstaller {
 
     /// Install a binary by name.
     pub async fn install(&self, name: &str) -> Result<BinaryState> {
-        let def = self.registry.iter().find(|d| d.name == name)
-            .ok_or_else(|| SafeAgentError::Config(format!(
-                "unknown binary: {name}"
-            )))?
+        let def = self
+            .registry
+            .iter()
+            .find(|d| d.name == name)
+            .ok_or_else(|| SafeAgentError::Config(format!("unknown binary: {name}")))?
             .clone();
 
         // Check for concurrent install
         {
             let states = self.load_state();
-            if let Some(s) = states.get(name) {
-                if s.status == BinaryStatus::Installing {
-                    return Err(SafeAgentError::Config(format!(
-                        "{name} is already being installed"
-                    )));
-                }
+            if let Some(s) = states.get(name)
+                && s.status == BinaryStatus::Installing
+            {
+                return Err(SafeAgentError::Config(format!(
+                    "{name} is already being installed"
+                )));
             }
         }
 
         // Mark as installing
-        self.update_state(name, BinaryState {
-            version: String::new(),
-            path: String::new(),
-            installed_at: String::new(),
-            status: BinaryStatus::Installing,
-            error: None,
-        });
+        self.update_state(
+            name,
+            BinaryState {
+                version: String::new(),
+                path: String::new(),
+                installed_at: String::new(),
+                status: BinaryStatus::Installing,
+                error: None,
+            },
+        );
 
         let _guard = self.lock.lock().await;
         self.ensure_install_dir()?;
@@ -162,21 +168,26 @@ impl BinaryInstaller {
                     Err(e) => Err(e),
                 }
             }
-            InstallMethod::Npm { package, version_args } => {
-                let prefix = self.install_dir.parent()
+            InstallMethod::Npm {
+                package,
+                version_args,
+            } => {
+                let prefix = self
+                    .install_dir
+                    .parent()
                     .unwrap_or(&self.install_dir)
                     .to_string_lossy()
                     .to_string();
 
                 let output = Command::new("npm")
-                    .arg("install").arg("-g")
-                    .arg("--prefix").arg(&prefix)
+                    .arg("install")
+                    .arg("-g")
+                    .arg("--prefix")
+                    .arg(&prefix)
                     .arg(package)
                     .output()
                     .await
-                    .map_err(|e| SafeAgentError::Config(format!(
-                        "npm install failed: {e}"
-                    )))?;
+                    .map_err(|e| SafeAgentError::Config(format!("npm install failed: {e}")))?;
 
                 if !output.status.success() {
                     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -197,7 +208,10 @@ impl BinaryInstaller {
                     error: None,
                 })
             }
-            InstallMethod::Pip { package, version_args } => {
+            InstallMethod::Pip {
+                package,
+                version_args,
+            } => {
                 let output = Command::new("pip")
                     .arg("install")
                     .arg("--user")
@@ -205,9 +219,7 @@ impl BinaryInstaller {
                     .arg(package)
                     .output()
                     .await
-                    .map_err(|e| SafeAgentError::Config(format!(
-                        "pip install failed: {e}"
-                    )))?;
+                    .map_err(|e| SafeAgentError::Config(format!("pip install failed: {e}")))?;
 
                 if !output.status.success() {
                     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -240,13 +252,16 @@ impl BinaryInstaller {
             }
             Err(e) => {
                 error!(name, err = %e, "binary install failed");
-                self.update_state(name, BinaryState {
-                    version: String::new(),
-                    path: String::new(),
-                    installed_at: String::new(),
-                    status: BinaryStatus::Failed,
-                    error: Some(e.to_string()),
-                });
+                self.update_state(
+                    name,
+                    BinaryState {
+                        version: String::new(),
+                        path: String::new(),
+                        installed_at: String::new(),
+                        status: BinaryStatus::Failed,
+                        error: Some(e.to_string()),
+                    },
+                );
                 Err(e)
             }
         }
@@ -254,16 +269,16 @@ impl BinaryInstaller {
 
     /// Uninstall a binary by name.
     pub async fn uninstall(&self, name: &str) -> Result<()> {
-        let def = self.registry.iter().find(|d| d.name == name)
-            .ok_or_else(|| SafeAgentError::Config(format!(
-                "unknown binary: {name}"
-            )))?;
+        let def = self
+            .registry
+            .iter()
+            .find(|d| d.name == name)
+            .ok_or_else(|| SafeAgentError::Config(format!("unknown binary: {name}")))?;
 
         let states = self.load_state();
-        let state = states.get(name)
-            .ok_or_else(|| SafeAgentError::Config(format!(
-                "{name} is not installed"
-            )))?;
+        let state = states
+            .get(name)
+            .ok_or_else(|| SafeAgentError::Config(format!("{name} is not installed")))?;
 
         if state.status == BinaryStatus::Installing {
             return Err(SafeAgentError::Config(format!(
@@ -275,28 +290,32 @@ impl BinaryInstaller {
             InstallMethod::Download { binary_name, .. } => {
                 let path = self.install_dir.join(binary_name);
                 if path.exists() {
-                    std::fs::remove_file(&path)
-                        .map_err(|e| SafeAgentError::Config(format!(
-                            "failed to remove {}: {e}", path.display()
-                        )))?;
+                    std::fs::remove_file(&path).map_err(|e| {
+                        SafeAgentError::Config(format!("failed to remove {}: {e}", path.display()))
+                    })?;
                 }
             }
             InstallMethod::Npm { package, .. } => {
-                let prefix = self.install_dir.parent()
+                let prefix = self
+                    .install_dir
+                    .parent()
                     .unwrap_or(&self.install_dir)
                     .to_string_lossy()
                     .to_string();
 
                 let _ = Command::new("npm")
-                    .arg("uninstall").arg("-g")
-                    .arg("--prefix").arg(&prefix)
+                    .arg("uninstall")
+                    .arg("-g")
+                    .arg("--prefix")
+                    .arg(&prefix)
                     .arg(package)
                     .output()
                     .await;
             }
             InstallMethod::Pip { package, .. } => {
                 let _ = Command::new("pip")
-                    .arg("uninstall").arg("-y")
+                    .arg("uninstall")
+                    .arg("-y")
                     .arg("--break-system-packages")
                     .arg(package)
                     .output()
@@ -343,10 +362,7 @@ impl BinaryInstaller {
     // ---------------------------------------------------------------
 
     async fn detect_version(&self, bin_path: &Path, args: &[String]) -> String {
-        let result = Command::new(bin_path)
-            .args(args)
-            .output()
-            .await;
+        let result = Command::new(bin_path).args(args).output().await;
 
         match result {
             Ok(output) => {

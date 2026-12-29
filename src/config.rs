@@ -103,23 +103,23 @@ pub struct Config {
     pub memory: MemoryConfig,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "daimon"),
+        allow(dead_code, reason = "only read by the daimon build")
+    )]
     pub mcp: McpConfig,
 }
 
 // -- MCP ---------------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct McpConfig {
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "daimon"),
+        allow(dead_code, reason = "only read by the daimon build")
+    )]
     pub servers: Vec<McpServerEntry>,
-}
-
-impl Default for McpConfig {
-    fn default() -> Self {
-        Self {
-            servers: Vec::new(),
-        }
-    }
 }
 
 /// A single MCP server entry in the config.
@@ -137,6 +137,10 @@ impl Default for McpConfig {
 /// url = "http://localhost:8080/mcp"
 /// ```
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(feature = "daimon"),
+    allow(dead_code, reason = "only read by the daimon build")
+)]
 pub struct McpServerEntry {
     pub name: String,
 
@@ -166,7 +170,7 @@ fn default_mcp_transport() -> String {
 
 // -- Federation --------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct FederationConfig {
     /// Enable multi-node federation.
     #[serde(default)]
@@ -180,17 +184,6 @@ pub struct FederationConfig {
     /// Peers use this to connect back.
     #[serde(default)]
     pub advertise_address: String,
-
-}
-
-impl Default for FederationConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            node_name: String::new(),
-            advertise_address: String::new(),
-        }
-    }
 }
 
 // -- Security ----------------------------------------------------------------
@@ -245,7 +238,6 @@ pub struct LlmConfig {
     pub failover_chain: Vec<String>,
 
     // -- Claude CLI settings (backend = "claude") --
-
     /// Path to the `claude` binary (default: "claude").
     /// Can be overridden with the `CLAUDE_BIN` env var.
     #[serde(default = "default_claude_bin")]
@@ -270,7 +262,6 @@ pub struct LlmConfig {
     pub timeout_secs: u64,
 
     // -- Cline CLI settings (backend = "cline") --
-
     /// Path to the `cline` binary (default: "cline").
     /// Can be overridden with the `CLINE_BIN` env var.
     #[serde(default = "default_cline_bin")]
@@ -282,7 +273,6 @@ pub struct LlmConfig {
     pub cline_model: String,
 
     // -- Codex CLI settings (backend = "codex") --
-
     /// Path to the `codex` binary (default: "codex").
     /// Can be overridden with the `CODEX_BIN` env var.
     #[serde(default = "default_codex_bin")]
@@ -299,7 +289,6 @@ pub struct LlmConfig {
     pub codex_profile: String,
 
     // -- Gemini CLI settings (backend = "gemini") --
-
     /// Path to the `gemini` binary (default: "gemini").
     /// Can be overridden with the `GEMINI_BIN` env var.
     #[serde(default = "default_gemini_bin")]
@@ -311,7 +300,6 @@ pub struct LlmConfig {
     pub gemini_model: String,
 
     // -- Aider settings (backend = "aider") --
-
     /// Path to the `aider` binary (default: "aider").
     /// Can be overridden with the `AIDER_BIN` env var.
     #[serde(default = "default_aider_bin")]
@@ -323,7 +311,6 @@ pub struct LlmConfig {
     pub aider_model: String,
 
     // -- OpenRouter settings (backend = "openrouter") --
-
     /// OpenRouter API key.
     /// Can be overridden with `OPENROUTER_API_KEY` env var.
     #[serde(default)]
@@ -355,7 +342,6 @@ pub struct LlmConfig {
     pub openrouter_app_name: String,
 
     // -- Ollama settings (backend = "ollama") --
-
     /// Ollama API base URL (default: "http://localhost:11434").
     /// Can be overridden with `OLLAMA_HOST` env var.
     #[serde(default)]
@@ -367,7 +353,6 @@ pub struct LlmConfig {
     pub ollama_model: String,
 
     // -- Local model settings (backend = "local") --
-
     /// Path to a GGUF model file for local inference.
     /// Can be overridden with the `MODEL_PATH` env var.
     #[serde(default)]
@@ -387,14 +372,21 @@ pub struct LlmConfig {
 
     /// Use GPU acceleration for local inference (requires CUDA).
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "local"),
+        allow(dead_code, reason = "only read by the local build")
+    )]
     pub use_gpu: bool,
 
     /// Maximum context length for local inference.
     /// Caps the model's KV cache size to reduce VRAM usage.
     /// If unset, uses the model's native context length.
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "local"),
+        allow(dead_code, reason = "only read by the local build")
+    )]
     pub max_context_len: Option<usize>,
-
 }
 
 // -- Tools ---------------------------------------------------------------
@@ -408,6 +400,10 @@ pub struct ToolsConfig {
     pub web: WebToolConfig,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "browser"),
+        allow(dead_code, reason = "only read by the browser build")
+    )]
     pub browser: BrowserToolConfig,
 
     #[serde(default)]
@@ -429,6 +425,10 @@ pub struct ToolsConfig {
     pub screen: ScreenToolConfig,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "daimon"),
+        allow(dead_code, reason = "only read by the daimon build")
+    )]
     pub trading: TradingToolConfig,
 }
 
@@ -451,6 +451,10 @@ pub struct WebToolConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(feature = "browser"),
+    allow(dead_code, reason = "only read by the browser build")
+)]
 pub struct BrowserToolConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -459,7 +463,7 @@ pub struct BrowserToolConfig {
     pub headless: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct MessageToolConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
@@ -507,16 +511,10 @@ impl Default for DocumentToolConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct ScreenToolConfig {
     #[serde(default)]
     pub enabled: bool,
-}
-
-impl Default for ScreenToolConfig {
-    fn default() -> Self {
-        Self { enabled: false }
-    }
 }
 
 /// Robinhood agentic paper-trading tool. Disabled by default, and requires
@@ -525,6 +523,10 @@ impl Default for ScreenToolConfig {
 /// the runtime on/off switch in `trading_config` (controlled from the
 /// dashboard).
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(feature = "daimon"),
+    allow(dead_code, reason = "only read by the daimon build")
+)]
 pub struct TradingToolConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -584,7 +586,7 @@ impl Default for DashboardConfig {
 
 // -- Telegram ------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct TelegramConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -663,7 +665,7 @@ impl Default for IMessageConfig {
 
 // -- Twilio --------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct TwilioConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -675,16 +677,6 @@ pub struct TwilioConfig {
     /// Allowed destination phone numbers.
     #[serde(default)]
     pub allowed_numbers: Vec<String>,
-}
-
-impl Default for TwilioConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            from_number: String::new(),
-            allowed_numbers: Vec::new(),
-        }
-    }
 }
 
 // -- Android SMS ---------------------------------------------------------
@@ -719,26 +711,24 @@ impl Default for AndroidSmsConfig {
 
 // -- Discord -------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct DiscordConfig {
     #[serde(default)]
     pub enabled: bool,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "discord"),
+        allow(dead_code, reason = "only read by the discord build")
+    )]
     pub allowed_guild_ids: Vec<u64>,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "discord"),
+        allow(dead_code, reason = "only read by the discord build")
+    )]
     pub allowed_channel_ids: Vec<u64>,
-}
-
-impl Default for DiscordConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            allowed_guild_ids: Vec::new(),
-            allowed_channel_ids: Vec::new(),
-        }
-    }
 }
 
 // -- Signal --------------------------------------------------------------
@@ -772,7 +762,7 @@ impl Default for SignalConfig {
 
 // -- Slack ---------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct SlackConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -782,18 +772,9 @@ pub struct SlackConfig {
     pub allowed_channel_ids: Vec<String>,
 }
 
-impl Default for SlackConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            allowed_channel_ids: Vec::new(),
-        }
-    }
-}
-
 // -- Matrix --------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct MatrixConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -811,36 +792,20 @@ pub struct MatrixConfig {
     pub allowed_room_ids: Vec<String>,
 }
 
-impl Default for MatrixConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            homeserver: String::new(),
-            user_id: None,
-            allowed_room_ids: Vec::new(),
-        }
-    }
-}
-
 // -- Email ---------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct EmailConfig {
     #[serde(default)]
     pub enabled: bool,
 
     /// Monitor inbox for new messages every N seconds (0 = disabled).
     #[serde(default)]
+    #[allow(
+        dead_code,
+        reason = "accepted in the config, but inbox monitoring is not built yet"
+    )]
     pub monitor_interval_secs: u64,
-}
-
-impl Default for EmailConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            monitor_interval_secs: 0,
-        }
-    }
 }
 
 // -- Sessions ------------------------------------------------------------
@@ -861,7 +826,7 @@ fn default_session_max_turns() -> usize {
 
 // -- Plugins -------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct PluginsConfig {
     /// Global plugin directory (default: ~/.config/safeclaw/plugins).
     /// Empty string means use the default path.
@@ -876,16 +841,6 @@ pub struct PluginsConfig {
     /// Plugin names to explicitly disable.
     #[serde(default)]
     pub disabled: Vec<String>,
-}
-
-impl Default for PluginsConfig {
-    fn default() -> Self {
-        Self {
-            global_dir: String::new(),
-            project_dir: String::new(),
-            disabled: Vec::new(),
-        }
-    }
 }
 
 // -- TLS / ACME ----------------------------------------------------------
@@ -1148,9 +1103,7 @@ fn default_consolidation_batch() -> usize {
     20
 }
 fn default_2fa_tools() -> Vec<String> {
-    vec![
-        "exec".to_string(),
-    ]
+    vec!["exec".to_string()]
 }
 fn default_rate_limit_per_minute() -> u32 {
     30
@@ -1225,26 +1178,9 @@ impl Default for BrowserToolConfig {
     }
 }
 
-impl Default for MessageToolConfig {
-    fn default() -> Self {
-        Self { enabled: false }
-    }
-}
-
 impl Default for CronToolConfig {
     fn default() -> Self {
-        Self {
-            enabled: true,
-        }
-    }
-}
-
-impl Default for TelegramConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            allowed_chat_ids: Vec::new(),
-        }
+        Self { enabled: true }
     }
 }
 
@@ -1409,16 +1345,19 @@ impl Config {
 
     /// Get the Telegram bot token from the OS secrets store.
     pub fn telegram_bot_token() -> Result<String> {
-        crate::secrets::var("TELEGRAM_BOT_TOKEN")
-            .map_err(|_| SafeAgentError::Config("TELEGRAM_BOT_TOKEN not set in OS secrets store".into()))
+        crate::secrets::var("TELEGRAM_BOT_TOKEN").map_err(|_| {
+            SafeAgentError::Config("TELEGRAM_BOT_TOKEN not set in OS secrets store".into())
+        })
     }
 
     /// Read Twilio credentials from the OS secrets store.
     pub fn twilio_credentials() -> Result<(String, String)> {
-        let sid = crate::secrets::var("TWILIO_ACCOUNT_SID")
-            .map_err(|_| SafeAgentError::Config("TWILIO_ACCOUNT_SID not set in OS secrets store".into()))?;
-        let token = crate::secrets::var("TWILIO_AUTH_TOKEN")
-            .map_err(|_| SafeAgentError::Config("TWILIO_AUTH_TOKEN not set in OS secrets store".into()))?;
+        let sid = crate::secrets::var("TWILIO_ACCOUNT_SID").map_err(|_| {
+            SafeAgentError::Config("TWILIO_ACCOUNT_SID not set in OS secrets store".into())
+        })?;
+        let token = crate::secrets::var("TWILIO_AUTH_TOKEN").map_err(|_| {
+            SafeAgentError::Config("TWILIO_AUTH_TOKEN not set in OS secrets store".into())
+        })?;
         Ok((sid, token))
     }
 
@@ -1623,7 +1562,9 @@ mod tests {
 
     #[test]
     fn telegram_bot_token_without_env_var_errors() {
-        unsafe { std::env::remove_var("TELEGRAM_BOT_TOKEN"); }
+        unsafe {
+            std::env::remove_var("TELEGRAM_BOT_TOKEN");
+        }
         assert!(Config::telegram_bot_token().is_err());
     }
 

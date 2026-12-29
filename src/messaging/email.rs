@@ -24,6 +24,7 @@ pub struct EmailBackend {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code, reason = "the email backend is not registered yet")]
 pub enum EmailProvider {
     Gmail,
     Microsoft,
@@ -41,6 +42,7 @@ pub struct Email {
 }
 
 impl EmailBackend {
+    #[allow(dead_code, reason = "the email backend is not registered yet")]
     pub fn new(
         provider: EmailProvider,
         access_token: String,
@@ -275,10 +277,12 @@ impl EmailBackend {
         Ok(values.iter().map(parse_graph_message).collect())
     }
 
-    pub fn from_email(&self) -> &str {
+    #[allow(dead_code, reason = "the email backend is not registered yet")]
+    pub fn sender_address(&self) -> &str {
         &self.from_email
     }
 
+    #[allow(dead_code, reason = "the email backend is not registered yet")]
     pub fn provider(&self) -> EmailProvider {
         self.provider
     }
@@ -344,9 +348,7 @@ fn parse_gmail_message(detail: &serde_json::Value) -> Email {
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
-    let is_read = !label_ids
-        .iter()
-        .any(|l| l.as_str() == Some("UNREAD"));
+    let is_read = !label_ids.iter().any(|l| l.as_str() == Some("UNREAD"));
 
     Email {
         id: detail
@@ -405,9 +407,6 @@ fn parse_graph_message(msg: &serde_json::Value) -> Email {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string(),
-        is_read: msg
-            .get("isRead")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true),
+        is_read: msg.get("isRead").and_then(|v| v.as_bool()).unwrap_or(true),
     }
 }

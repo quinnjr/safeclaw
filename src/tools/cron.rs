@@ -59,7 +59,10 @@ impl Tool for CronTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let action = params.get("action").and_then(|v| v.as_str()).unwrap_or_default();
+        let action = params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
 
         match action {
             "list" => {
@@ -77,7 +80,8 @@ impl Tool for CronTool {
                             row.get::<_, String>(1)?,
                             row.get::<_, String>(2)?,
                             enabled,
-                            row.get::<_, Option<String>>(5)?.unwrap_or_else(|| "never".into()),
+                            row.get::<_, Option<String>>(5)?
+                                .unwrap_or_else(|| "never".into()),
                         ))
                     })?
                     .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -89,10 +93,22 @@ impl Tool for CronTool {
                 }
             }
             "add" => {
-                let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("unnamed");
-                let schedule = params.get("schedule").and_then(|v| v.as_str()).unwrap_or_default();
-                let tool = params.get("tool").and_then(|v| v.as_str()).unwrap_or_default();
-                let tool_params = params.get("tool_params").cloned().unwrap_or(serde_json::Value::Object(Default::default()));
+                let name = params
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unnamed");
+                let schedule = params
+                    .get("schedule")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let tool = params
+                    .get("tool")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let tool_params = params
+                    .get("tool_params")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Object(Default::default()));
 
                 if schedule.is_empty() || tool.is_empty() {
                     return Ok(ToolOutput::error("schedule and tool are required for add"));
@@ -116,7 +132,10 @@ impl Tool for CronTool {
                 ))
             }
             "remove" => {
-                let job_id = params.get("job_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let job_id = params
+                    .get("job_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 if job_id.is_empty() {
                     return Ok(ToolOutput::error("job_id is required for remove"));
                 }
@@ -129,7 +148,10 @@ impl Tool for CronTool {
                 }
             }
             "enable" | "disable" => {
-                let job_id = params.get("job_id").and_then(|v| v.as_str()).unwrap_or_default();
+                let job_id = params
+                    .get("job_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 if job_id.is_empty() {
                     return Ok(ToolOutput::error("job_id is required"));
                 }
@@ -182,7 +204,10 @@ mod tests {
     async fn list_empty() {
         let ctx = test_ctx();
         let tool = CronTool::new();
-        let result = tool.execute(serde_json::json!({"action": "list"}), &ctx).await.unwrap();
+        let result = tool
+            .execute(serde_json::json!({"action": "list"}), &ctx)
+            .await
+            .unwrap();
         assert!(result.success);
         assert!(result.output.contains("No cron jobs"));
     }
@@ -191,21 +216,27 @@ mod tests {
     async fn add_and_list() {
         let ctx = test_ctx();
         let tool = CronTool::new();
-        let r = tool.execute(
-            serde_json::json!({
-                "action": "add",
-                "name": "test-job",
-                "schedule": "0 * * * * *",
-                "tool": "exec",
-                "tool_params": {"command": "echo hi"}
-            }),
-            &ctx,
-        ).await.unwrap();
+        let r = tool
+            .execute(
+                serde_json::json!({
+                    "action": "add",
+                    "name": "test-job",
+                    "schedule": "0 * * * * *",
+                    "tool": "exec",
+                    "tool_params": {"command": "echo hi"}
+                }),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(r.success);
         assert!(r.output.contains("Added cron job"));
         assert!(r.metadata.is_some());
 
-        let list = tool.execute(serde_json::json!({"action": "list"}), &ctx).await.unwrap();
+        let list = tool
+            .execute(serde_json::json!({"action": "list"}), &ctx)
+            .await
+            .unwrap();
         assert!(list.success);
         assert!(list.output.contains("test-job"));
     }
@@ -214,10 +245,10 @@ mod tests {
     async fn add_missing_fields() {
         let ctx = test_ctx();
         let tool = CronTool::new();
-        let r = tool.execute(
-            serde_json::json!({"action": "add", "name": "x"}),
-            &ctx,
-        ).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"action": "add", "name": "x"}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("schedule and tool are required"));
     }
@@ -230,12 +261,18 @@ mod tests {
             serde_json::json!({"action": "add", "name": "rm-me", "schedule": "* * * * *", "tool": "exec"}),
             &ctx,
         ).await.unwrap();
-        let job_id = add.metadata.unwrap()["job_id"].as_str().unwrap().to_string();
+        let job_id = add.metadata.unwrap()["job_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
-        let rm = tool.execute(
-            serde_json::json!({"action": "remove", "job_id": job_id}),
-            &ctx,
-        ).await.unwrap();
+        let rm = tool
+            .execute(
+                serde_json::json!({"action": "remove", "job_id": job_id}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(rm.success);
         assert!(rm.output.contains("Removed"));
     }
@@ -244,10 +281,13 @@ mod tests {
     async fn remove_nonexistent() {
         let ctx = test_ctx();
         let tool = CronTool::new();
-        let r = tool.execute(
-            serde_json::json!({"action": "remove", "job_id": "no-such-id"}),
-            &ctx,
-        ).await.unwrap();
+        let r = tool
+            .execute(
+                serde_json::json!({"action": "remove", "job_id": "no-such-id"}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("not found"));
     }
@@ -260,19 +300,28 @@ mod tests {
             serde_json::json!({"action": "add", "name": "toggle", "schedule": "* * * * *", "tool": "exec"}),
             &ctx,
         ).await.unwrap();
-        let job_id = add.metadata.unwrap()["job_id"].as_str().unwrap().to_string();
+        let job_id = add.metadata.unwrap()["job_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
-        let dis = tool.execute(
-            serde_json::json!({"action": "disable", "job_id": &job_id}),
-            &ctx,
-        ).await.unwrap();
+        let dis = tool
+            .execute(
+                serde_json::json!({"action": "disable", "job_id": &job_id}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(dis.success);
         assert!(dis.output.contains("disabled"));
 
-        let en = tool.execute(
-            serde_json::json!({"action": "enable", "job_id": &job_id}),
-            &ctx,
-        ).await.unwrap();
+        let en = tool
+            .execute(
+                serde_json::json!({"action": "enable", "job_id": &job_id}),
+                &ctx,
+            )
+            .await
+            .unwrap();
         assert!(en.success);
         assert!(en.output.contains("enabled"));
     }
@@ -281,10 +330,10 @@ mod tests {
     async fn unknown_action() {
         let ctx = test_ctx();
         let tool = CronTool::new();
-        let r = tool.execute(
-            serde_json::json!({"action": "nope"}),
-            &ctx,
-        ).await.unwrap();
+        let r = tool
+            .execute(serde_json::json!({"action": "nope"}), &ctx)
+            .await
+            .unwrap();
         assert!(!r.success);
         assert!(r.output.contains("unknown action"));
     }
@@ -295,6 +344,11 @@ mod tests {
         assert_eq!(tool.name(), "cron");
         assert!(!tool.description().is_empty());
         let schema = tool.parameters_schema();
-        assert!(schema["required"].as_array().unwrap().contains(&serde_json::json!("action")));
+        assert!(
+            schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("action"))
+        );
     }
 }

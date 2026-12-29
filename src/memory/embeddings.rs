@@ -30,17 +30,12 @@ struct EmbedResponse {
 
 #[derive(Debug, Clone)]
 pub struct ScoredResult {
-    pub source_table: String,
     pub source_id: i64,
     pub score: f32,
 }
 
 impl EmbeddingEngine {
-    pub fn new(
-        db: Arc<Mutex<Connection>>,
-        ollama_host: &str,
-        model: &str,
-    ) -> Option<Self> {
+    pub fn new(db: Arc<Mutex<Connection>>, ollama_host: &str, model: &str) -> Option<Self> {
         if model.is_empty() {
             return None;
         }
@@ -80,9 +75,13 @@ impl EmbeddingEngine {
             input: vec![text.to_string()],
         };
 
-        let resp = self.client.post(&url).json(&body).send().await.map_err(|e| {
-            SafeAgentError::Llm(format!("embedding request failed: {e}"))
-        })?;
+        let resp = self
+            .client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| SafeAgentError::Llm(format!("embedding request failed: {e}")))?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -92,9 +91,10 @@ impl EmbeddingEngine {
             )));
         }
 
-        let embed_resp: EmbedResponse = resp.json().await.map_err(|e| {
-            SafeAgentError::Llm(format!("failed to parse embedding response: {e}"))
-        })?;
+        let embed_resp: EmbedResponse = resp
+            .json()
+            .await
+            .map_err(|e| SafeAgentError::Llm(format!("failed to parse embedding response: {e}")))?;
 
         embed_resp
             .embeddings
@@ -104,6 +104,10 @@ impl EmbeddingEngine {
     }
 
     /// Store an embedding for a given source row.
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
     pub async fn store_embedding(
         &self,
         source_table: &str,
@@ -122,9 +126,16 @@ impl EmbeddingEngine {
     }
 
     /// Generate and store an embedding for archival memory content.
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
     pub async fn embed_archival(&self, entry_id: i64, content: &str) -> Result<()> {
         match self.embed_text(content).await {
-            Ok(vec) => self.store_embedding("archival_memory", entry_id, &vec).await,
+            Ok(vec) => {
+                self.store_embedding("archival_memory", entry_id, &vec)
+                    .await
+            }
             Err(e) => {
                 warn!(entry_id, err = %e, "failed to embed archival entry");
                 Err(e)
@@ -133,7 +144,16 @@ impl EmbeddingEngine {
     }
 
     /// Generate and store an embedding for a knowledge node.
-    pub async fn embed_knowledge_node(&self, node_id: i64, label: &str, content: &str) -> Result<()> {
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
+    pub async fn embed_knowledge_node(
+        &self,
+        node_id: i64,
+        label: &str,
+        content: &str,
+    ) -> Result<()> {
         let text = if content.is_empty() {
             label.to_string()
         } else {
@@ -163,9 +183,7 @@ impl EmbeddingEngine {
         )?;
 
         let rows: Vec<(i64, Vec<u8>)> = stmt
-            .query_map([source_table], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?
+            .query_map([source_table], |row| Ok((row.get(0)?, row.get(1)?)))?
             .filter_map(|r| r.ok())
             .collect();
 
@@ -176,7 +194,6 @@ impl EmbeddingEngine {
                 let score = cosine_similarity(&query_vec, &emb);
                 if score.is_finite() {
                     Some(ScoredResult {
-                        source_table: source_table.to_string(),
                         source_id: *id,
                         score,
                     })
@@ -186,7 +203,11 @@ impl EmbeddingEngine {
             })
             .collect();
 
-        scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        scored.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         scored.truncate(limit);
 
         debug!(
@@ -201,6 +222,10 @@ impl EmbeddingEngine {
     }
 
     /// Remove the stored embedding for a source row.
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
     pub async fn remove_embedding(&self, source_table: &str, source_id: i64) -> Result<()> {
         let db = self.db.lock().await;
         db.execute(
@@ -211,18 +236,28 @@ impl EmbeddingEngine {
     }
 
     /// Check if Ollama is reachable and the embedding model is available.
+    #[allow(
+        dead_code,
+        reason = "for the embeddings setup, which is not connected yet"
+    )]
     pub async fn health_check(&self) -> bool {
         let url = format!("{}/api/tags", self.base_url);
         self.client.get(&url).send().await.is_ok()
     }
 }
 
+#[allow(
+    dead_code,
+    reason = "embeddings are searched, but nothing writes them yet"
+)]
 fn embedding_to_blob(embedding: &[f32]) -> Vec<u8> {
     embedding.iter().flat_map(|f| f.to_le_bytes()).collect()
 }
 
 fn blob_to_embedding(blob: &[u8]) -> Vec<f32> {
-    blob.chunks_exact(4)
+    blob.as_chunks::<4>()
+        .0
+        .iter()
         .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
         .collect()
 }
@@ -243,11 +278,7 @@ fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     }
 
     let denom = norm_a.sqrt() * norm_b.sqrt();
-    if denom == 0.0 {
-        0.0
-    } else {
-        dot / denom
-    }
+    if denom == 0.0 { 0.0 } else { dot / denom }
 }
 
 #[cfg(test)]

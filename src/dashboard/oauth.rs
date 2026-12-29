@@ -246,15 +246,18 @@ pub fn find_provider(id: &str) -> Option<&'static OAuthProvider> {
 // Credential resolution
 // ---------------------------------------------------------------------------
 
-fn provider_client_credentials(state: &DashState, provider: &OAuthProvider) -> Option<(String, String)> {
+fn provider_client_credentials(
+    state: &DashState,
+    provider: &OAuthProvider,
+) -> Option<(String, String)> {
     // Try env vars first
     if let (Ok(id), Ok(secret)) = (
         std::env::var(provider.client_id_env),
         std::env::var(provider.client_secret_env),
-    ) {
-        if !id.is_empty() && !secret.is_empty() {
-            return Some((id, secret));
-        }
+    ) && !id.is_empty()
+        && !secret.is_empty()
+    {
+        return Some((id, secret));
     }
 
     // Fall back to skill credential store (use provider id as skill name)
@@ -279,10 +282,10 @@ fn provider_client_credentials(state: &DashState, provider: &OAuthProvider) -> O
 }
 
 fn callback_url(provider_id: &str) -> String {
-    if let Ok(tunnel) = std::env::var("TUNNEL_URL") {
-        if !tunnel.is_empty() {
-            return format!("{tunnel}/oauth/{provider_id}/callback");
-        }
+    if let Ok(tunnel) = std::env::var("TUNNEL_URL")
+        && !tunnel.is_empty()
+    {
+        return format!("{tunnel}/oauth/{provider_id}/callback");
     }
     let bind = std::env::var("DASHBOARD_BIND").unwrap_or_else(|_| "http://localhost:3031".into());
     format!("{bind}/oauth/{provider_id}/callback")
@@ -300,24 +303,27 @@ async fn fetch_user_identity(provider: &OAuthProvider, access_token: &str) -> Op
 
     let client = reqwest::Client::new();
     let resp = match provider.userinfo_method {
-        UserInfoMethod::BearerGet => {
-            client.get(provider.userinfo_url)
-                .bearer_auth(access_token)
-                .header("User-Agent", "safeclaw/1.0")
-                .send().await.ok()?
-        }
-        UserInfoMethod::BearerPost => {
-            client.post(provider.userinfo_url)
-                .bearer_auth(access_token)
-                .header("User-Agent", "safeclaw/1.0")
-                .send().await.ok()?
-        }
-        UserInfoMethod::SlackStyle => {
-            client.get(provider.userinfo_url)
-                .bearer_auth(access_token)
-                .header("User-Agent", "safeclaw/1.0")
-                .send().await.ok()?
-        }
+        UserInfoMethod::BearerGet => client
+            .get(provider.userinfo_url)
+            .bearer_auth(access_token)
+            .header("User-Agent", "safeclaw/1.0")
+            .send()
+            .await
+            .ok()?,
+        UserInfoMethod::BearerPost => client
+            .post(provider.userinfo_url)
+            .bearer_auth(access_token)
+            .header("User-Agent", "safeclaw/1.0")
+            .send()
+            .await
+            .ok()?,
+        UserInfoMethod::SlackStyle => client
+            .get(provider.userinfo_url)
+            .bearer_auth(access_token)
+            .header("User-Agent", "safeclaw/1.0")
+            .send()
+            .await
+            .ok()?,
     };
 
     if !resp.status().is_success() {
@@ -337,12 +343,15 @@ async fn fetch_user_identity(provider: &OAuthProvider, access_token: &str) -> Op
     };
 
     match provider.email_json_path {
-        EmailPath::Field(key) => root.get(key).and_then(|v| v.as_str()).map(|s| s.to_string()),
-        EmailPath::FieldOrFallback(a, b) => {
-            root.get(a).and_then(|v| v.as_str())
-                .or_else(|| root.get(b).and_then(|v| v.as_str()))
-                .map(|s| s.to_string())
-        }
+        EmailPath::Field(key) => root
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        EmailPath::FieldOrFallback(a, b) => root
+            .get(a)
+            .and_then(|v| v.as_str())
+            .or_else(|| root.get(b).and_then(|v| v.as_str()))
+            .map(|s| s.to_string()),
     }
 }
 
@@ -374,15 +383,15 @@ async fn exchange_code(
         TokenExchangeStyle::GitHubStyle => {
             form.push(("client_id", client_id));
             form.push(("client_secret", client_secret));
-            client.post(provider.token_url)
+            client
+                .post(provider.token_url)
                 .form(&form)
                 .header("Accept", "application/json")
         }
-        TokenExchangeStyle::BasicAuth => {
-            client.post(provider.token_url)
-                .form(&form)
-                .basic_auth(client_id, Some(client_secret))
-        }
+        TokenExchangeStyle::BasicAuth => client
+            .post(provider.token_url)
+            .form(&form)
+            .basic_auth(client_id, Some(client_secret)),
     };
 
     // Twitter PKCE: include code_verifier if we used plain challenge
@@ -392,7 +401,10 @@ async fn exchange_code(
         req
     };
 
-    let resp = req.send().await.map_err(|e| format!("request failed: {e}"))?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("request failed: {e}"))?;
 
     if !resp.status().is_success() {
         let body = resp.text().await.unwrap_or_default();
@@ -411,8 +423,15 @@ async fn exchange_code(
     };
 
     Ok(TokenResponse {
-        access_token: json.get("access_token").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-        refresh_token: json.get("refresh_token").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        access_token: json
+            .get("access_token")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        refresh_token: json
+            .get("refresh_token")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
         expires_in: json.get("expires_in").and_then(|v| v.as_u64()),
         email_hint: email_from_token,
     })
@@ -434,7 +453,10 @@ pub async fn oauth_start(
     Path(provider_id): Path<String>,
 ) -> Result<Redirect, (StatusCode, Html<String>)> {
     let provider = find_provider(&provider_id).ok_or_else(|| {
-        (StatusCode::NOT_FOUND, Html(format!("<h2>Unknown provider: {provider_id}</h2>")))
+        (
+            StatusCode::NOT_FOUND,
+            Html(format!("<h2>Unknown provider: {provider_id}</h2>")),
+        )
     })?;
 
     let (client_id, _) = provider_client_credentials(&state, provider).ok_or_else(|| {
@@ -460,7 +482,9 @@ pub async fn oauth_start(
     for (key, value) in provider.extra_auth_params {
         // Twitter PKCE: code_challenge = "challenge" with method "plain"
         if *key == "code_challenge_method" {
-            url.push_str(&format!("&code_challenge_method={value}&code_challenge=challenge"));
+            url.push_str(&format!(
+                "&code_challenge_method={value}&code_challenge=challenge"
+            ));
             continue;
         }
         url.push_str(&format!("&{key}={}", urlencoding(value)));
@@ -486,7 +510,10 @@ pub async fn oauth_callback(
     Query(params): Query<CallbackParams>,
 ) -> Result<Html<String>, (StatusCode, Html<String>)> {
     let provider = find_provider(&provider_id).ok_or_else(|| {
-        (StatusCode::NOT_FOUND, Html(format!("<h2>Unknown provider: {provider_id}</h2>")))
+        (
+            StatusCode::NOT_FOUND,
+            Html(format!("<h2>Unknown provider: {provider_id}</h2>")),
+        )
     })?;
 
     if let Some(err) = params.error {
@@ -498,12 +525,19 @@ pub async fn oauth_callback(
     }
 
     let code = params.code.ok_or_else(|| {
-        (StatusCode::BAD_REQUEST, Html("<h2>Missing authorization code</h2>".into()))
+        (
+            StatusCode::BAD_REQUEST,
+            Html("<h2>Missing authorization code</h2>".into()),
+        )
     })?;
 
-    let (client_id, client_secret) = provider_client_credentials(&state, provider).ok_or_else(|| {
-        (StatusCode::PRECONDITION_FAILED, Html(format!("<h2>{} OAuth not configured</h2>", provider.name)))
-    })?;
+    let (client_id, client_secret) =
+        provider_client_credentials(&state, provider).ok_or_else(|| {
+            (
+                StatusCode::PRECONDITION_FAILED,
+                Html(format!("<h2>{} OAuth not configured</h2>", provider.name)),
+            )
+        })?;
 
     let redirect_uri = callback_url(&provider_id);
 
@@ -511,7 +545,10 @@ pub async fn oauth_callback(
         .await
         .map_err(|e| {
             error!(provider = provider.id, err = %e, "token exchange failed");
-            (StatusCode::BAD_GATEWAY, Html(format!("<h2>Token exchange error</h2><pre>{e}</pre>")))
+            (
+                StatusCode::BAD_GATEWAY,
+                Html(format!("<h2>Token exchange error</h2><pre>{e}</pre>")),
+            )
         })?;
 
     if token_data.access_token.is_empty() {
@@ -522,13 +559,13 @@ pub async fn oauth_callback(
     }
 
     // Identify the account
-    let email = token_data.email_hint
+    let email = token_data
+        .email_hint
         .or_else(|| {
             // Block on async in sync context — we're already in an async fn
             tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(
-                    fetch_user_identity(provider, &token_data.access_token)
-                )
+                tokio::runtime::Handle::current()
+                    .block_on(fetch_user_identity(provider, &token_data.access_token))
             })
         })
         .unwrap_or_else(|| "unknown".to_string());
@@ -619,9 +656,7 @@ pub struct OAuthAccount {
     pub has_refresh_token: bool,
 }
 
-pub async fn all_oauth_status(
-    State(state): State<DashState>,
-) -> Json<AllOAuthStatus> {
+pub async fn all_oauth_status(State(state): State<DashState>) -> Json<AllOAuthStatus> {
     let db = state.db.lock().await;
 
     let mut providers = Vec::new();
@@ -640,7 +675,8 @@ pub async fn all_oauth_status(
                         email: row.get(1)?,
                         has_refresh_token: row.get::<_, Option<String>>(2)?.is_some(),
                         expires_at: row.get(3)?,
-                        scopes: row.get::<_, String>(4)?
+                        scopes: row
+                            .get::<_, String>(4)?
                             .split(' ')
                             .filter(|s| !s.is_empty())
                             .map(|s| s.to_string())
@@ -683,12 +719,19 @@ pub async fn oauth_refresh(
     Query(query): Query<RefreshQuery>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
     let provider = find_provider(&provider_id).ok_or_else(|| {
-        (StatusCode::NOT_FOUND, Json(serde_json::json!({"error": "Unknown provider"})))
+        (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "Unknown provider"})),
+        )
     })?;
 
-    let (client_id, client_secret) = provider_client_credentials(&state, provider).ok_or_else(|| {
-        (StatusCode::PRECONDITION_FAILED, Json(serde_json::json!({"error": "Not configured"})))
-    })?;
+    let (client_id, client_secret) =
+        provider_client_credentials(&state, provider).ok_or_else(|| {
+            (
+                StatusCode::PRECONDITION_FAILED,
+                Json(serde_json::json!({"error": "Not configured"})),
+            )
+        })?;
 
     let accounts: Vec<(String, String)> = {
         let db = state.db.lock().await;
@@ -702,15 +745,21 @@ pub async fn oauth_refresh(
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(|_| {
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error": "Query error"})))
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({"error": "Query error"})),
+            )
         })?
         .filter_map(|r| r.ok())
-        .filter(|(acct, _)| query.account.as_ref().map_or(true, |a| a == acct))
+        .filter(|(acct, _)| query.account.as_ref().is_none_or(|a| a == acct))
         .collect()
     };
 
     if accounts.is_empty() {
-        return Err((StatusCode::NOT_FOUND, Json(serde_json::json!({"error": "No accounts with refresh tokens"}))));
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "No accounts with refresh tokens"})),
+        ));
     }
 
     let client = reqwest::Client::new();
@@ -729,16 +778,18 @@ pub async fn oauth_refresh(
                 form.push(("client_secret", client_secret.as_str()));
                 client.post(provider.token_url).form(&form)
             }
-            TokenExchangeStyle::BasicAuth => {
-                client.post(provider.token_url)
-                    .form(&form)
-                    .basic_auth(&client_id, Some(&client_secret))
-            }
+            TokenExchangeStyle::BasicAuth => client
+                .post(provider.token_url)
+                .form(&form)
+                .basic_auth(&client_id, Some(&client_secret)),
         };
 
         let resp = match req.send().await {
             Ok(r) => r,
-            Err(e) => { errors.push(format!("{account_id}: {e}")); continue; }
+            Err(e) => {
+                errors.push(format!("{account_id}: {e}"));
+                continue;
+            }
         };
 
         if !resp.status().is_success() {
@@ -749,10 +800,16 @@ pub async fn oauth_refresh(
 
         let json: serde_json::Value = match resp.json().await {
             Ok(j) => j,
-            Err(e) => { errors.push(format!("{account_id}: parse: {e}")); continue; }
+            Err(e) => {
+                errors.push(format!("{account_id}: parse: {e}"));
+                continue;
+            }
         };
 
-        let access_token = json.get("access_token").and_then(|v| v.as_str()).unwrap_or("");
+        let access_token = json
+            .get("access_token")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         let expires_in = json.get("expires_in").and_then(|v| v.as_u64());
         let expires_at = expires_in.map(|secs| {
             (chrono::Utc::now() + chrono::Duration::seconds(secs as i64))
@@ -782,7 +839,9 @@ pub async fn oauth_refresh(
         info!(provider = provider.id, account = %account_id, "token refreshed");
     }
 
-    Ok(Json(serde_json::json!({ "ok": errors.is_empty(), "refreshed": refreshed, "errors": errors })))
+    Ok(Json(
+        serde_json::json!({ "ok": errors.is_empty(), "refreshed": refreshed, "errors": errors }),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -818,17 +877,18 @@ pub struct ProviderInfo {
     pub configured: bool,
 }
 
-pub async fn list_providers(
-    State(state): State<DashState>,
-) -> Json<Vec<ProviderInfo>> {
-    Json(PROVIDERS.iter().map(|p| {
-        ProviderInfo {
-            id: p.id.to_string(),
-            name: p.name.to_string(),
-            icon: p.icon.to_string(),
-            configured: provider_client_credentials(&state, p).is_some(),
-        }
-    }).collect())
+pub async fn list_providers(State(state): State<DashState>) -> Json<Vec<ProviderInfo>> {
+    Json(
+        PROVIDERS
+            .iter()
+            .map(|p| ProviderInfo {
+                id: p.id.to_string(),
+                name: p.name.to_string(),
+                icon: p.icon.to_string(),
+                configured: provider_client_credentials(&state, p).is_some(),
+            })
+            .collect(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -839,7 +899,13 @@ fn sanitize_account_id(email: &str) -> String {
     email
         .to_lowercase()
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' || c == '@' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' || c == '@' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -875,8 +941,7 @@ fn write_provider_credentials(
         "scopes": scopes,
     });
 
-    let json_str = serde_json::to_string_pretty(&universal_json)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let json_str = serde_json::to_string_pretty(&universal_json).map_err(std::io::Error::other)?;
     std::fs::write(provider_dir.join(&filename), &json_str)?;
 
     // --- 2. Google backward-compat: write `authorized_user` format ---
@@ -890,8 +955,8 @@ fn write_provider_credentials(
             "token_uri": "https://oauth2.googleapis.com/token",
             "account": account_id,
         });
-        let compat_str = serde_json::to_string_pretty(&compat_json)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        let compat_str =
+            serde_json::to_string_pretty(&compat_json).map_err(std::io::Error::other)?;
 
         let skills_dir = data_dir.join("skills");
 
@@ -922,8 +987,16 @@ fn remove_provider_credentials(provider_id: &str, account_id: &str) {
     // Remove Google legacy files
     if provider_id == "google" {
         let skills_dir = data_dir.join("skills");
-        let _ = std::fs::remove_file(skills_dir.join("google-oauth/data/accounts").join(&filename));
-        let _ = std::fs::remove_file(skills_dir.join("calendar-reminder/data/credentials").join(&filename));
+        let _ = std::fs::remove_file(
+            skills_dir
+                .join("google-oauth/data/accounts")
+                .join(&filename),
+        );
+        let _ = std::fs::remove_file(
+            skills_dir
+                .join("calendar-reminder/data/credentials")
+                .join(&filename),
+        );
     }
 
     // Regenerate manifest
@@ -937,31 +1010,61 @@ fn scopes_to_capabilities(provider_id: &str, scopes: &str) -> Vec<String> {
 
     match provider_id {
         "google" => {
-            if s.contains("calendar") { caps.push("calendar".into()); }
-            if s.contains("gmail") || s.contains("mail") { caps.push("email".into()); }
-            if s.contains("drive") { caps.push("files".into()); }
-            if s.contains("contacts") { caps.push("contacts".into()); }
+            if s.contains("calendar") {
+                caps.push("calendar".into());
+            }
+            if s.contains("gmail") || s.contains("mail") {
+                caps.push("email".into());
+            }
+            if s.contains("drive") {
+                caps.push("files".into());
+            }
+            if s.contains("contacts") {
+                caps.push("contacts".into());
+            }
         }
         "microsoft" => {
-            if s.contains("calendars") { caps.push("calendar".into()); }
-            if s.contains("mail") { caps.push("email".into()); }
-            if s.contains("files") { caps.push("files".into()); }
-            if s.contains("contacts") { caps.push("contacts".into()); }
+            if s.contains("calendars") {
+                caps.push("calendar".into());
+            }
+            if s.contains("mail") {
+                caps.push("email".into());
+            }
+            if s.contains("files") {
+                caps.push("files".into());
+            }
+            if s.contains("contacts") {
+                caps.push("contacts".into());
+            }
         }
         "github" => {
-            if s.contains("repo") { caps.push("repositories".into()); }
-            if s.contains("org") { caps.push("organizations".into()); }
+            if s.contains("repo") {
+                caps.push("repositories".into());
+            }
+            if s.contains("org") {
+                caps.push("organizations".into());
+            }
         }
         "slack" => {
-            if s.contains("chat") { caps.push("messaging".into()); }
-            if s.contains("channels") { caps.push("channels".into()); }
+            if s.contains("chat") {
+                caps.push("messaging".into());
+            }
+            if s.contains("channels") {
+                caps.push("channels".into());
+            }
         }
         "discord" => {
-            if s.contains("guilds") { caps.push("servers".into()); }
+            if s.contains("guilds") {
+                caps.push("servers".into());
+            }
         }
         "spotify" => {
-            if s.contains("playlist") { caps.push("playlists".into()); }
-            if s.contains("user-read") { caps.push("profile".into()); }
+            if s.contains("playlist") {
+                caps.push("playlists".into());
+            }
+            if s.contains("user-read") {
+                caps.push("profile".into());
+            }
         }
         "dropbox" => {
             caps.push("files".into());
@@ -994,7 +1097,8 @@ fn regenerate_oauth_manifest(data_dir: &std::path::Path) -> std::io::Result<()> 
             if !path.is_dir() {
                 continue; // skip manifest.json itself
             }
-            let provider_id = path.file_name()
+            let provider_id = path
+                .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("")
                 .to_string();
@@ -1005,26 +1109,28 @@ fn regenerate_oauth_manifest(data_dir: &std::path::Path) -> std::io::Result<()> 
                     if fp.extension().and_then(|e| e.to_str()) != Some("json") {
                         continue;
                     }
-                    if let Ok(content) = std::fs::read_to_string(&fp) {
-                        if let Ok(token) = serde_json::from_str::<serde_json::Value>(&content) {
-                            let account = token.get("account")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("unknown")
-                                .to_string();
-                            let scopes = token.get("scopes")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("")
-                                .to_string();
-                            let capabilities = scopes_to_capabilities(&provider_id, &scopes);
+                    if let Ok(content) = std::fs::read_to_string(&fp)
+                        && let Ok(token) = serde_json::from_str::<serde_json::Value>(&content)
+                    {
+                        let account = token
+                            .get("account")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("unknown")
+                            .to_string();
+                        let scopes = token
+                            .get("scopes")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let capabilities = scopes_to_capabilities(&provider_id, &scopes);
 
-                            accounts.push(serde_json::json!({
-                                "provider": provider_id,
-                                "account": account,
-                                "scopes": scopes,
-                                "capabilities": capabilities,
-                                "token_file": fp.to_string_lossy(),
-                            }));
-                        }
+                        accounts.push(serde_json::json!({
+                            "provider": provider_id,
+                            "account": account,
+                            "scopes": scopes,
+                            "capabilities": capabilities,
+                            "token_file": fp.to_string_lossy(),
+                        }));
                     }
                 }
             }
@@ -1036,8 +1142,7 @@ fn regenerate_oauth_manifest(data_dir: &std::path::Path) -> std::io::Result<()> 
         "accounts": accounts,
     });
 
-    let manifest_str = serde_json::to_string_pretty(&manifest)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let manifest_str = serde_json::to_string_pretty(&manifest).map_err(std::io::Error::other)?;
     std::fs::write(oauth_dir.join("manifest.json"), manifest_str)?;
 
     info!(count = accounts.len(), "regenerated OAuth manifest");
@@ -1063,8 +1168,18 @@ mod tests {
 
     #[test]
     fn find_provider_known_ids() {
-        let known = ["google", "microsoft", "github", "slack", "discord",
-                      "spotify", "dropbox", "twitter", "linkedin", "notion"];
+        let known = [
+            "google",
+            "microsoft",
+            "github",
+            "slack",
+            "discord",
+            "spotify",
+            "dropbox",
+            "twitter",
+            "linkedin",
+            "notion",
+        ];
         for id in known {
             let p = find_provider(id);
             assert!(p.is_some(), "provider '{}' should exist", id);

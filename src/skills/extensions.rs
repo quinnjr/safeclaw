@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rhai::{Dynamic, Engine, Map, Scope, AST};
+use rhai::{AST, Dynamic, Engine, Map, Scope};
 use rusqlite::Connection;
 use tracing::{error, info};
 
@@ -134,15 +134,12 @@ impl ExtensionManager {
     }
 
     /// Parse a routes.rhai file and collect route registrations.
-    fn load_routes(
-        &self,
-        path: &Path,
-        skill_name: &str,
-    ) -> Result<(Vec<SkillRoute>, AST), String> {
-        let source = std::fs::read_to_string(path)
-            .map_err(|e| format!("read error: {e}"))?;
+    fn load_routes(&self, path: &Path, skill_name: &str) -> Result<(Vec<SkillRoute>, AST), String> {
+        let source = std::fs::read_to_string(path).map_err(|e| format!("read error: {e}"))?;
 
-        let ast = self.engine.compile(&source)
+        let ast = self
+            .engine
+            .compile(&source)
             .map_err(|e| format!("compile error: {e}"))?;
 
         // Evaluate the script to collect route registrations.
@@ -151,26 +148,28 @@ impl ExtensionManager {
         scope.push("__routes", rhai::Array::new());
         scope.push("__skill_name", skill_name.to_string());
 
-        let _ = self.engine
+        let _ = self
+            .engine
             .eval_ast_with_scope::<Dynamic>(&mut scope, &ast)
             .map_err(|e| format!("eval error: {e}"))?;
 
         // Read the collected routes from the scope
-        let collected: rhai::Array = scope
-            .get_value("__routes")
-            .unwrap_or_default();
+        let collected: rhai::Array = scope.get_value("__routes").unwrap_or_default();
 
         let mut skill_routes = Vec::new();
         for item in collected {
             if let Some(map) = item.try_cast::<Map>() {
-                let method = map.get("method")
+                let method = map
+                    .get("method")
                     .and_then(|v| v.clone().into_string().ok())
                     .unwrap_or_default()
                     .to_uppercase();
-                let path = map.get("path")
+                let path = map
+                    .get("path")
                     .and_then(|v| v.clone().into_string().ok())
                     .unwrap_or_default();
-                let handler = map.get("handler")
+                let handler = map
+                    .get("handler")
                     .and_then(|v| v.clone().into_string().ok())
                     .unwrap_or_default();
 
@@ -197,14 +196,20 @@ impl ExtensionManager {
         body: &str,
         headers: &HashMap<String, String>,
     ) -> Result<RhaiResponse, String> {
-        let ext = self.extensions.get(skill_name)
+        let ext = self
+            .extensions
+            .get(skill_name)
             .ok_or_else(|| format!("skill '{}' has no extensions", skill_name))?;
 
-        let ast = ext.ast.as_ref()
+        let ast = ext
+            .ast
+            .as_ref()
             .ok_or_else(|| format!("skill '{}' has no routes.rhai", skill_name))?;
 
         // Find matching route
-        let route = ext.routes.iter()
+        let route = ext
+            .routes
+            .iter()
             .find(|r| r.method == method.to_uppercase() && r.path == path)
             .ok_or_else(|| format!("no route {} {} in skill '{}'", method, path, skill_name))?;
 
@@ -230,12 +235,16 @@ impl ExtensionManager {
         let mut scope = Scope::new();
         scope.push("__skill_name", skill_name.to_string());
         scope.push("__skill_dir", ext.skill_dir.to_string_lossy().to_string());
-        scope.push("__data_dir", ext.skill_dir.join("data").to_string_lossy().to_string());
+        scope.push(
+            "__data_dir",
+            ext.skill_dir.join("data").to_string_lossy().to_string(),
+        );
         scope.push("__routes", rhai::Array::new());
 
         // Execute the handler function
         let handler_name = route.handler_name.clone();
-        let result = self.engine
+        let result = self
+            .engine
             .call_fn::<Dynamic>(&mut scope, ast, &handler_name, (Dynamic::from(req_map),))
             .map_err(|e| format!("handler error: {e}"))?;
 
@@ -256,7 +265,11 @@ impl ExtensionManager {
             .map(|ext| SkillExtensionInfo {
                 skill_name: ext.skill_name.clone(),
                 route_count: ext.routes.len(),
-                routes: ext.routes.iter().map(|r| format!("{} {}", r.method, r.path)).collect(),
+                routes: ext
+                    .routes
+                    .iter()
+                    .map(|r| format!("{} {}", r.method, r.path))
+                    .collect(),
                 ui: ext.ui.clone(),
             })
             .collect()
@@ -302,13 +315,16 @@ pub struct RhaiResponse {
 fn parse_rhai_response(result: Dynamic) -> Result<RhaiResponse, String> {
     // If the result is a Map, treat it as a structured response
     if let Some(map) = result.clone().try_cast::<Map>() {
-        let status = map.get("status")
+        let status = map
+            .get("status")
             .and_then(|v| v.as_int().ok())
             .unwrap_or(200) as u16;
-        let content_type = map.get("content_type")
+        let content_type = map
+            .get("content_type")
             .and_then(|v| v.clone().into_string().ok())
             .unwrap_or_else(|| "application/json".to_string());
-        let body = map.get("body")
+        let body = map
+            .get("body")
             .map(|v| {
                 if v.is_map() || v.is_array() {
                     serde_json::to_string(&rhai_to_json(v.clone())).unwrap_or_default()
@@ -325,7 +341,12 @@ fn parse_rhai_response(result: Dynamic) -> Result<RhaiResponse, String> {
             }
         }
 
-        return Ok(RhaiResponse { status, content_type, body, headers });
+        return Ok(RhaiResponse {
+            status,
+            content_type,
+            body,
+            headers,
+        });
     }
 
     // If it's a string, return it as plain text
@@ -411,19 +432,25 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
 
     // --- Route registration helper ---
     // Skills call: register_route("GET", "/path", "handler_fn_name")
-    engine.register_fn("register_route", |method: String, path: String, handler: String| -> Map {
-        let mut route = Map::new();
-        route.insert("method".into(), Dynamic::from(method));
-        route.insert("path".into(), Dynamic::from(path));
-        route.insert("handler".into(), Dynamic::from(handler));
-        route
-    });
+    engine.register_fn(
+        "register_route",
+        |method: String, path: String, handler: String| -> Map {
+            let mut route = Map::new();
+            route.insert("method".into(), Dynamic::from(method));
+            route.insert("path".into(), Dynamic::from(path));
+            route.insert("handler".into(), Dynamic::from(handler));
+            route
+        },
+    );
 
     // --- Response helpers ---
     engine.register_fn("json_response", |data: Dynamic| -> Map {
         let mut resp = Map::new();
         resp.insert("status".into(), Dynamic::from(200_i64));
-        resp.insert("content_type".into(), Dynamic::from("application/json".to_string()));
+        resp.insert(
+            "content_type".into(),
+            Dynamic::from("application/json".to_string()),
+        );
         resp.insert("body".into(), data);
         resp
     });
@@ -431,7 +458,10 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
     engine.register_fn("json_response", |status: i64, data: Dynamic| -> Map {
         let mut resp = Map::new();
         resp.insert("status".into(), Dynamic::from(status));
-        resp.insert("content_type".into(), Dynamic::from("application/json".to_string()));
+        resp.insert(
+            "content_type".into(),
+            Dynamic::from("application/json".to_string()),
+        );
         resp.insert("body".into(), data);
         resp
     });
@@ -439,7 +469,10 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
     engine.register_fn("html_response", |html: String| -> Map {
         let mut resp = Map::new();
         resp.insert("status".into(), Dynamic::from(200_i64));
-        resp.insert("content_type".into(), Dynamic::from("text/html".to_string()));
+        resp.insert(
+            "content_type".into(),
+            Dynamic::from("text/html".to_string()),
+        );
         resp.insert("body".into(), Dynamic::from(html));
         resp
     });
@@ -447,7 +480,10 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
     engine.register_fn("text_response", |text: String| -> Map {
         let mut resp = Map::new();
         resp.insert("status".into(), Dynamic::from(200_i64));
-        resp.insert("content_type".into(), Dynamic::from("text/plain".to_string()));
+        resp.insert(
+            "content_type".into(),
+            Dynamic::from("text/plain".to_string()),
+        );
         resp.insert("body".into(), Dynamic::from(text));
         resp
     });
@@ -455,7 +491,10 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
     engine.register_fn("error_response", |status: i64, message: String| -> Map {
         let mut resp = Map::new();
         resp.insert("status".into(), Dynamic::from(status));
-        resp.insert("content_type".into(), Dynamic::from("application/json".to_string()));
+        resp.insert(
+            "content_type".into(),
+            Dynamic::from("application/json".to_string()),
+        );
         let mut body = Map::new();
         body.insert("error".into(), Dynamic::from(message));
         resp.insert("body".into(), Dynamic::from(body));
@@ -491,7 +530,8 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
             return Dynamic::from(format!("error: {e}"));
         }
         let client = reqwest::blocking::Client::new();
-        match client.post(&url)
+        match client
+            .post(&url)
             .header("Content-Type", "application/json")
             .body(body)
             .send()
@@ -518,10 +558,7 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
         }
         let json_body = rhai_to_json(Dynamic::from(body));
         let client = reqwest::blocking::Client::new();
-        match client.post(&url)
-            .json(&json_body)
-            .send()
-        {
+        match client.post(&url).json(&json_body).send() {
             Ok(resp) => {
                 if let Ok(text) = resp.text() {
                     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
@@ -689,9 +726,7 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
         chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
     });
 
-    engine.register_fn("now_epoch", || -> i64 {
-        chrono::Utc::now().timestamp()
-    });
+    engine.register_fn("now_epoch", || -> i64 { chrono::Utc::now().timestamp() });
 
     // --- Database access (with SQL validation) ---
     // db_query: read-only; only SELECT/WITH/EXPLAIN allowed.
@@ -706,21 +741,21 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
     });
 
     let db_path_query2 = db_path.clone();
-    engine.register_fn("db_query", move |sql: String, params: rhai::Array| -> Dynamic {
-        if let Err(e) = crate::security::validate_sql_readonly(&sql) {
-            tracing::warn!(sql = %sql, err = %e, "db_query: SQL blocked");
-            return Dynamic::from(format!("error: {e}"));
-        }
-        let str_params: Vec<String> = params
-            .iter()
-            .map(|p| p.to_string())
-            .collect();
-        let param_refs: Vec<&dyn rusqlite::types::ToSql> = str_params
-            .iter()
-            .map(|s| s as &dyn rusqlite::types::ToSql)
-            .collect();
-        db_execute_query(&db_path_query2, &sql, &param_refs)
-    });
+    engine.register_fn(
+        "db_query",
+        move |sql: String, params: rhai::Array| -> Dynamic {
+            if let Err(e) = crate::security::validate_sql_readonly(&sql) {
+                tracing::warn!(sql = %sql, err = %e, "db_query: SQL blocked");
+                return Dynamic::from(format!("error: {e}"));
+            }
+            let str_params: Vec<String> = params.iter().map(|p| p.to_string()).collect();
+            let param_refs: Vec<&dyn rusqlite::types::ToSql> = str_params
+                .iter()
+                .map(|s| s as &dyn rusqlite::types::ToSql)
+                .collect();
+            db_execute_query(&db_path_query2, &sql, &param_refs)
+        },
+    );
 
     let db_path_exec = db_path.clone();
     engine.register_fn("db_execute", move |sql: String| -> Dynamic {
@@ -732,21 +767,21 @@ fn create_engine(db_path: PathBuf, skills_dir: PathBuf) -> Engine {
     });
 
     let db_path_exec2 = db_path;
-    engine.register_fn("db_execute", move |sql: String, params: rhai::Array| -> Dynamic {
-        if let Err(e) = crate::security::validate_sql(&sql) {
-            tracing::warn!(sql = %sql, err = %e, "db_execute: SQL blocked");
-            return Dynamic::from(format!("error: {e}"));
-        }
-        let str_params: Vec<String> = params
-            .iter()
-            .map(|p| p.to_string())
-            .collect();
-        let param_refs: Vec<&dyn rusqlite::types::ToSql> = str_params
-            .iter()
-            .map(|s| s as &dyn rusqlite::types::ToSql)
-            .collect();
-        db_execute_stmt(&db_path_exec2, &sql, &param_refs)
-    });
+    engine.register_fn(
+        "db_execute",
+        move |sql: String, params: rhai::Array| -> Dynamic {
+            if let Err(e) = crate::security::validate_sql(&sql) {
+                tracing::warn!(sql = %sql, err = %e, "db_execute: SQL blocked");
+                return Dynamic::from(format!("error: {e}"));
+            }
+            let str_params: Vec<String> = params.iter().map(|p| p.to_string()).collect();
+            let param_refs: Vec<&dyn rusqlite::types::ToSql> = str_params
+                .iter()
+                .map(|s| s as &dyn rusqlite::types::ToSql)
+                .collect();
+            db_execute_stmt(&db_path_exec2, &sql, &param_refs)
+        },
+    );
 
     engine
 }
@@ -766,24 +801,26 @@ fn db_execute_query(db_path: &Path, sql: &str, params: &[&dyn rusqlite::types::T
         Err(e) => return Dynamic::from(format!("sql error: {e}")),
     };
 
-    let col_names: Vec<String> = stmt
-        .column_names()
-        .iter()
-        .map(|n| n.to_string())
-        .collect();
+    let col_names: Vec<String> = stmt.column_names().iter().map(|n| n.to_string()).collect();
 
     let rows: Vec<Dynamic> = match stmt.query_map(params, |row| {
         let mut map = Map::new();
         for (i, name) in col_names.iter().enumerate() {
             let val: rusqlite::Result<String> = row.get(i);
             match val {
-                Ok(s) => { map.insert(name.clone().into(), Dynamic::from(s)); }
+                Ok(s) => {
+                    map.insert(name.clone().into(), Dynamic::from(s));
+                }
                 Err(_) => {
                     // Try as integer
                     let ival: rusqlite::Result<i64> = row.get(i);
                     match ival {
-                        Ok(n) => { map.insert(name.clone().into(), Dynamic::from(n)); }
-                        Err(_) => { map.insert(name.clone().into(), Dynamic::UNIT); }
+                        Ok(n) => {
+                            map.insert(name.clone().into(), Dynamic::from(n));
+                        }
+                        Err(_) => {
+                            map.insert(name.clone().into(), Dynamic::UNIT);
+                        }
                     }
                 }
             }

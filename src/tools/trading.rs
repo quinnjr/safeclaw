@@ -59,7 +59,9 @@ impl RobinhoodTool {
     async fn connect(connection: &str) -> Result<McpClient> {
         let connection = connection.trim();
         if connection.is_empty() {
-            return Err(SafeAgentError::Config("trading.mcp_connection is empty".into()));
+            return Err(SafeAgentError::Config(
+                "trading.mcp_connection is empty".into(),
+            ));
         }
 
         if connection.starts_with("http://") || connection.starts_with("https://") {
@@ -94,8 +96,8 @@ impl RobinhoodTool {
     /// `tools/list` response rather than a hardcoded name.
     fn find_tool<'a>(client: &'a McpClient, keywords: &[&str]) -> Option<&'a McpToolInfo> {
         client.tool_infos().iter().find(|t| {
-            let haystack = format!("{} {}", t.name, t.description.as_deref().unwrap_or(""))
-                .to_lowercase();
+            let haystack =
+                format!("{} {}", t.name, t.description.as_deref().unwrap_or("")).to_lowercase();
             keywords.iter().any(|k| haystack.contains(k))
         })
     }
@@ -109,9 +111,12 @@ impl RobinhoodTool {
             .get("properties")
             .and_then(|p| p.as_object())
             .and_then(|props| {
-                props
-                    .keys()
-                    .find(|k| matches!(k.to_lowercase().as_str(), "symbol" | "ticker" | "instrument"))
+                props.keys().find(|k| {
+                    matches!(
+                        k.to_lowercase().as_str(),
+                        "symbol" | "ticker" | "instrument"
+                    )
+                })
             })
             .cloned()
             .unwrap_or_else(|| "symbol".to_string());
@@ -121,7 +126,12 @@ impl RobinhoodTool {
     /// Resolves a read-only role (quote/positions/account) to a discovered
     /// MCP tool by keyword and calls it. Deliberately has no equivalent for
     /// order placement — that stays local-only via `paper_order`.
-    async fn call_readonly(&self, keywords: &[&str], role: &str, symbol: Option<&str>) -> Result<ToolOutput> {
+    async fn call_readonly(
+        &self,
+        keywords: &[&str],
+        role: &str,
+        symbol: Option<&str>,
+    ) -> Result<ToolOutput> {
         let client = self.mcp_client().await?;
         let Some(tool) = Self::find_tool(client, keywords) else {
             return Ok(ToolOutput::error(format!(
@@ -136,7 +146,9 @@ impl RobinhoodTool {
 
         match client.call_tool(&name, &args).await {
             Ok(text) => Ok(ToolOutput::ok_with_meta(text, json!({ "mcp_tool": name }))),
-            Err(e) => Ok(ToolOutput::error(format!("MCP tool '{name}' call failed: {e}"))),
+            Err(e) => Ok(ToolOutput::error(format!(
+                "MCP tool '{name}' call failed: {e}"
+            ))),
         }
     }
 }
@@ -206,19 +218,27 @@ impl Tool for RobinhoodTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let action = params.get("action").and_then(|v| v.as_str()).unwrap_or_default();
+        let action = params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
 
         match action {
             "quote" => {
-                let symbol = params.get("symbol").and_then(|v| v.as_str()).unwrap_or_default();
+                let symbol = params
+                    .get("symbol")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 if symbol.is_empty() {
                     return Ok(ToolOutput::error("symbol is required for quote"));
                 }
-                self.call_readonly(&["quote", "price"], "quote", Some(symbol)).await
+                self.call_readonly(&["quote", "price"], "quote", Some(symbol))
+                    .await
             }
             "positions" => self.call_readonly(&["position"], "positions", None).await,
             "account" => {
-                self.call_readonly(&["account", "portfolio", "balance"], "account", None).await
+                self.call_readonly(&["account", "portfolio", "balance"], "account", None)
+                    .await
             }
             "mcp_list_tools" => {
                 let client = self.mcp_client().await?;
@@ -234,7 +254,10 @@ impl Tool for RobinhoodTool {
                 }
             }
             "watchlist_add" => {
-                let symbol = params.get("symbol").and_then(|v| v.as_str()).unwrap_or_default();
+                let symbol = params
+                    .get("symbol")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 if symbol.is_empty() {
                     return Ok(ToolOutput::error("symbol is required for watchlist_add"));
                 }
@@ -247,7 +270,10 @@ impl Tool for RobinhoodTool {
                 Ok(ToolOutput::ok(format!("Added {symbol} to watchlist")))
             }
             "watchlist_remove" => {
-                let symbol = params.get("symbol").and_then(|v| v.as_str()).unwrap_or_default();
+                let symbol = params
+                    .get("symbol")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 if symbol.is_empty() {
                     return Ok(ToolOutput::error("symbol is required for watchlist_remove"));
                 }
@@ -257,7 +283,9 @@ impl Tool for RobinhoodTool {
                 if rows > 0 {
                     Ok(ToolOutput::ok(format!("Removed {symbol} from watchlist")))
                 } else {
-                    Ok(ToolOutput::error(format!("{symbol} was not on the watchlist")))
+                    Ok(ToolOutput::error(format!(
+                        "{symbol} was not on the watchlist"
+                    )))
                 }
             }
             "watchlist_list" => {
@@ -269,7 +297,10 @@ impl Tool for RobinhoodTool {
                 if symbols.is_empty() {
                     Ok(ToolOutput::ok("Watchlist is empty."))
                 } else {
-                    Ok(ToolOutput::ok_with_meta(symbols.join(", "), json!({ "symbols": symbols })))
+                    Ok(ToolOutput::ok_with_meta(
+                        symbols.join(", "),
+                        json!({ "symbols": symbols }),
+                    ))
                 }
             }
             "paper_order" => {
@@ -279,14 +310,28 @@ impl Tool for RobinhoodTool {
                 // the only order-placing path this tool has; there is no
                 // action that forwards to whatever real order tool the
                 // connected MCP server exposes.
-                let symbol = params.get("symbol").and_then(|v| v.as_str()).unwrap_or_default();
-                let side = params.get("side").and_then(|v| v.as_str()).unwrap_or_default();
-                let qty = params.get("qty").and_then(|v| v.as_f64()).unwrap_or_default();
+                let symbol = params
+                    .get("symbol")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let side = params
+                    .get("side")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
+                let qty = params
+                    .get("qty")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or_default();
                 let price = params.get("price").and_then(|v| v.as_f64());
-                let rationale = params.get("rationale").and_then(|v| v.as_str()).unwrap_or_default();
+                let rationale = params
+                    .get("rationale")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
 
                 if symbol.is_empty() || side.is_empty() || rationale.is_empty() || price.is_none() {
-                    return Ok(ToolOutput::error("symbol, side, price, and rationale are required for paper_order"));
+                    return Ok(ToolOutput::error(
+                        "symbol, side, price, and rationale are required for paper_order",
+                    ));
                 }
                 if !matches!(side, "buy" | "sell") {
                     return Ok(ToolOutput::error("side must be 'buy' or 'sell'"));
@@ -313,17 +358,24 @@ impl Tool for RobinhoodTool {
                 let agent = self.agent()?;
                 let strategy: String = {
                     let db = ctx.db.lock().await;
-                    db.query_row("SELECT strategy FROM trading_config WHERE id = 1", [], |row| row.get(0))
-                        .unwrap_or_default()
+                    db.query_row(
+                        "SELECT strategy FROM trading_config WHERE id = 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or_default()
                 };
                 let task = if strategy.trim().is_empty() {
                     "No specific strategy has been configured yet — use balanced, \
-                     conservative judgment.".to_string()
+                     conservative judgment."
+                        .to_string()
                 } else {
                     strategy
                 };
 
-                let session_id = agent.create_session("trading-tick", "trader", &task).await?;
+                let session_id = agent
+                    .create_session("trading-tick", "trader", &task)
+                    .await?;
                 let result = agent.run_session(&session_id, "trader", 10).await?;
 
                 Ok(ToolOutput::ok_with_meta(
@@ -368,7 +420,10 @@ mod tests {
     fn tool() -> RobinhoodTool {
         // Connection is never dialed by the tests below — none of them
         // exercise an action that calls mcp_client().
-        RobinhoodTool::new(Arc::new(OnceLock::new()), "https://agent.robinhood.com/mcp/trading")
+        RobinhoodTool::new(
+            Arc::new(OnceLock::new()),
+            "https://agent.robinhood.com/mcp/trading",
+        )
     }
 
     #[test]
@@ -402,15 +457,33 @@ mod tests {
     #[test]
     fn find_tool_matches_by_keyword() {
         let infos = vec![
-            McpToolInfo { name: "get_quote".into(), description: Some("Fetch a live price".into()), input_schema: json!({}) },
-            McpToolInfo { name: "list_positions".into(), description: None, input_schema: json!({}) },
+            McpToolInfo {
+                name: "get_quote".into(),
+                description: Some("Fetch a live price".into()),
+                input_schema: json!({}),
+            },
+            McpToolInfo {
+                name: "list_positions".into(),
+                description: None,
+                input_schema: json!({}),
+            },
         ];
         // find_tool takes &McpClient, so exercise the matching logic directly
         // against the same haystack it builds instead of requiring a live client.
-        let haystack = |t: &McpToolInfo| format!("{} {}", t.name, t.description.as_deref().unwrap_or("")).to_lowercase();
-        assert!(["quote", "price"].iter().any(|k| haystack(&infos[0]).contains(k)));
+        let haystack = |t: &McpToolInfo| {
+            format!("{} {}", t.name, t.description.as_deref().unwrap_or("")).to_lowercase()
+        };
+        assert!(
+            ["quote", "price"]
+                .iter()
+                .any(|k| haystack(&infos[0]).contains(k))
+        );
         assert!(["position"].iter().any(|k| haystack(&infos[1]).contains(k)));
-        assert!(!["quote", "price"].iter().any(|k| haystack(&infos[1]).contains(k)));
+        assert!(
+            !["quote", "price"]
+                .iter()
+                .any(|k| haystack(&infos[1]).contains(k))
+        );
     }
 
     #[test]
@@ -420,13 +493,23 @@ mod tests {
             description: None,
             input_schema: json!({"type": "object", "properties": {"ticker": {"type": "string"}}}),
         };
-        assert_eq!(RobinhoodTool::build_symbol_args(&tool, "AAPL"), json!({"ticker": "AAPL"}));
+        assert_eq!(
+            RobinhoodTool::build_symbol_args(&tool, "AAPL"),
+            json!({"ticker": "AAPL"})
+        );
     }
 
     #[test]
     fn build_symbol_args_falls_back_to_symbol() {
-        let tool = McpToolInfo { name: "get_quote".into(), description: None, input_schema: json!({}) };
-        assert_eq!(RobinhoodTool::build_symbol_args(&tool, "AAPL"), json!({"symbol": "AAPL"}));
+        let tool = McpToolInfo {
+            name: "get_quote".into(),
+            description: None,
+            input_schema: json!({}),
+        };
+        assert_eq!(
+            RobinhoodTool::build_symbol_args(&tool, "AAPL"),
+            json!({"symbol": "AAPL"})
+        );
     }
 
     #[tokio::test]
@@ -441,12 +524,18 @@ mod tests {
         assert!(add.success);
         assert!(add.output.contains("AAPL"));
 
-        let list = t.execute(json!({"action": "watchlist_list"}), &ctx).await.unwrap();
+        let list = t
+            .execute(json!({"action": "watchlist_list"}), &ctx)
+            .await
+            .unwrap();
         assert!(list.success);
         assert!(list.output.contains("AAPL"));
 
         let remove = t
-            .execute(json!({"action": "watchlist_remove", "symbol": "AAPL"}), &ctx)
+            .execute(
+                json!({"action": "watchlist_remove", "symbol": "AAPL"}),
+                &ctx,
+            )
             .await
             .unwrap();
         assert!(remove.success);
@@ -514,6 +603,11 @@ mod tests {
         assert_eq!(t.name(), "trading");
         assert!(!t.description().is_empty());
         let schema = t.parameters_schema();
-        assert!(schema["required"].as_array().unwrap().contains(&json!("action")));
+        assert!(
+            schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("action"))
+        );
     }
 }

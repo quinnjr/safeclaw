@@ -42,7 +42,10 @@ impl Tool for TranscribeTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let audio = params.get("audio").and_then(|v| v.as_str()).unwrap_or_default();
+        let audio = params
+            .get("audio")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
         let language = params.get("language").and_then(|v| v.as_str());
 
         if audio.is_empty() {
@@ -78,7 +81,7 @@ impl Tool for TranscribeTool {
 
         if api_key.is_empty() {
             return Ok(ToolOutput::error(
-                "transcription requires OPENAI_API_KEY, WHISPER_API_KEY, or OPENROUTER_API_KEY"
+                "transcription requires OPENAI_API_KEY, WHISPER_API_KEY, or OPENROUTER_API_KEY",
             ));
         }
 
@@ -121,7 +124,10 @@ impl Tool for TranscribeTool {
         match resp {
             Ok(r) if r.status().is_success() => {
                 let body: serde_json::Value = r.json().await.unwrap_or_default();
-                let text = body.get("text").and_then(|v| v.as_str()).unwrap_or_default();
+                let text = body
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default();
                 info!(chars = text.len(), "transcription complete");
                 Ok(ToolOutput::ok(text.to_string()))
             }
@@ -131,7 +137,9 @@ impl Tool for TranscribeTool {
                 warn!(status = %status, "whisper API error");
                 Ok(ToolOutput::error(format!("Whisper API {status}: {err}")))
             }
-            Err(e) => Ok(ToolOutput::error(format!("Whisper API request failed: {e}"))),
+            Err(e) => Ok(ToolOutput::error(format!(
+                "Whisper API request failed: {e}"
+            ))),
         }
     }
 }
@@ -177,9 +185,18 @@ impl Tool for SpeakTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let text = params.get("text").and_then(|v| v.as_str()).unwrap_or_default();
-        let voice = params.get("voice").and_then(|v| v.as_str()).unwrap_or("alloy");
-        let output = params.get("output").and_then(|v| v.as_str()).unwrap_or("speech.mp3");
+        let text = params
+            .get("text")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let voice = params
+            .get("voice")
+            .and_then(|v| v.as_str())
+            .unwrap_or("alloy");
+        let output = params
+            .get("output")
+            .and_then(|v| v.as_str())
+            .unwrap_or("speech.mp3");
 
         if text.is_empty() {
             return Ok(ToolOutput::error("text is required"));
@@ -198,7 +215,7 @@ impl Tool for SpeakTool {
 
         if api_key.is_empty() {
             return Ok(ToolOutput::error(
-                "TTS requires OPENAI_API_KEY or TTS_API_KEY"
+                "TTS requires OPENAI_API_KEY or TTS_API_KEY",
             ));
         }
 
@@ -224,10 +241,16 @@ impl Tool for SpeakTool {
         match resp {
             Ok(r) if r.status().is_success() => {
                 let audio_bytes = r.bytes().await.unwrap_or_default();
-                match ctx.sandbox.write(std::path::Path::new(output), &audio_bytes) {
+                match ctx
+                    .sandbox
+                    .write(std::path::Path::new(output), &audio_bytes)
+                {
                     Ok(()) => {
                         info!(output, bytes = audio_bytes.len(), "TTS audio saved");
-                        Ok(ToolOutput::ok(format!("Audio saved to {output} ({} bytes)", audio_bytes.len())))
+                        Ok(ToolOutput::ok(format!(
+                            "Audio saved to {output} ({} bytes)",
+                            audio_bytes.len()
+                        )))
                     }
                     Err(e) => Ok(ToolOutput::error(format!("failed to save audio: {e}"))),
                 }

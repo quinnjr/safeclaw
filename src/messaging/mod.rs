@@ -48,13 +48,16 @@ pub trait MessagingBackend: Send + Sync {
     async fn send_typing(&self, channel: &str) -> Result<()>;
 
     /// Whether this backend supports rich content (images, files, buttons).
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     fn supports_rich_messages(&self) -> bool {
         false
     }
 
     /// Send rich content. Falls back to text on backends that don't override.
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     async fn send_rich(&self, channel: &str, content: &RichContent) -> Result<()> {
-        self.send_message(channel, &content.to_text_fallback()).await
+        self.send_message(channel, &content.to_text_fallback())
+            .await
     }
 }
 
@@ -113,10 +116,10 @@ impl MessagingManager {
     pub async fn send_all(&self, text: &str) {
         for backend in &self.backends {
             let platform = backend.platform_name();
-            if let Some(channel) = self.primary_channels.get(platform) {
-                if let Err(e) = backend.send_message(channel, text).await {
-                    error!(platform, err = %e, "failed to send to messaging backend");
-                }
+            if let Some(channel) = self.primary_channels.get(platform)
+                && let Err(e) = backend.send_message(channel, text).await
+            {
+                error!(platform, err = %e, "failed to send to messaging backend");
             }
         }
     }
@@ -125,22 +128,23 @@ impl MessagingManager {
     pub async fn typing_all(&self) {
         for backend in &self.backends {
             let platform = backend.platform_name();
-            if let Some(channel) = self.primary_channels.get(platform) {
-                if let Err(e) = backend.send_typing(channel).await {
-                    error!(platform, err = %e, "failed to send typing indicator");
-                }
+            if let Some(channel) = self.primary_channels.get(platform)
+                && let Err(e) = backend.send_typing(channel).await
+            {
+                error!(platform, err = %e, "failed to send typing indicator");
             }
         }
     }
 
     /// Send rich content to the primary channel of every registered backend.
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     pub async fn send_rich_all(&self, content: &RichContent) {
         for backend in &self.backends {
             let platform = backend.platform_name();
-            if let Some(channel) = self.primary_channels.get(platform) {
-                if let Err(e) = backend.send_rich(channel, content).await {
-                    error!(platform, err = %e, "failed to send rich message");
-                }
+            if let Some(channel) = self.primary_channels.get(platform)
+                && let Err(e) = backend.send_rich(channel, content).await
+            {
+                error!(platform, err = %e, "failed to send rich message");
             }
         }
     }
@@ -192,27 +196,41 @@ mod tests {
     use std::sync::Mutex as StdMutex;
 
     // A mock backend that records calls.
+    type SentMessages = Arc<StdMutex<Vec<(String, String)>>>;
+    type TypedChannels = Arc<StdMutex<Vec<String>>>;
+
     struct MockBackend {
         name: &'static str,
-        sent: Arc<StdMutex<Vec<(String, String)>>>,
-        typed: Arc<StdMutex<Vec<String>>>,
+        sent: SentMessages,
+        typed: TypedChannels,
     }
 
     impl MockBackend {
-        fn new(name: &'static str) -> (Arc<Self>, Arc<StdMutex<Vec<(String, String)>>>, Arc<StdMutex<Vec<String>>>) {
+        fn new(name: &'static str) -> (Arc<Self>, SentMessages, TypedChannels) {
             let sent = Arc::new(StdMutex::new(Vec::new()));
             let typed = Arc::new(StdMutex::new(Vec::new()));
-            let backend = Arc::new(Self { name, sent: sent.clone(), typed: typed.clone() });
+            let backend = Arc::new(Self {
+                name,
+                sent: sent.clone(),
+                typed: typed.clone(),
+            });
             (backend, sent, typed)
         }
     }
 
     #[async_trait]
     impl MessagingBackend for MockBackend {
-        fn platform_name(&self) -> &str { self.name }
-        fn max_message_length(&self) -> usize { 4096 }
+        fn platform_name(&self) -> &str {
+            self.name
+        }
+        fn max_message_length(&self) -> usize {
+            4096
+        }
         async fn send_message(&self, channel: &str, text: &str) -> Result<()> {
-            self.sent.lock().unwrap().push((channel.to_string(), text.to_string()));
+            self.sent
+                .lock()
+                .unwrap()
+                .push((channel.to_string(), text.to_string()));
             Ok(())
         }
         async fn send_typing(&self, channel: &str) -> Result<()> {
@@ -261,9 +279,15 @@ mod tests {
         mgr.register(b2, "ch2".into());
         mgr.send_all("hello").await;
         assert_eq!(sent1.lock().unwrap().len(), 1);
-        assert_eq!(sent1.lock().unwrap()[0], ("ch1".to_string(), "hello".to_string()));
+        assert_eq!(
+            sent1.lock().unwrap()[0],
+            ("ch1".to_string(), "hello".to_string())
+        );
         assert_eq!(sent2.lock().unwrap().len(), 1);
-        assert_eq!(sent2.lock().unwrap()[0], ("ch2".to_string(), "hello".to_string()));
+        assert_eq!(
+            sent2.lock().unwrap()[0],
+            ("ch2".to_string(), "hello".to_string())
+        );
     }
 
     #[tokio::test]
@@ -353,7 +377,11 @@ mod tests {
 
     #[test]
     fn test_split_message_newline_near_end_preferred() {
-        let text = format!("{}mid\n{}", "Start of message ".repeat(5), "end ".repeat(10));
+        let text = format!(
+            "{}mid\n{}",
+            "Start of message ".repeat(5),
+            "end ".repeat(10)
+        );
         let chunks = split_message(&text, 50);
         assert!(chunks.len() >= 2);
         assert_eq!(chunks.join(""), text);

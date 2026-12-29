@@ -34,18 +34,15 @@ pub struct AiderEngine {
 
 impl AiderEngine {
     pub fn new(config: &Config) -> Result<Self> {
-        let aider_bin = std::env::var("AIDER_BIN")
-            .unwrap_or_else(|_| config.llm.aider_bin.clone());
+        let aider_bin = std::env::var("AIDER_BIN").unwrap_or_else(|_| config.llm.aider_bin.clone());
 
-        let model = std::env::var("AIDER_MODEL")
-            .ok()
-            .or_else(|| {
-                if config.llm.aider_model.is_empty() {
-                    None
-                } else {
-                    Some(config.llm.aider_model.clone())
-                }
-            });
+        let model = std::env::var("AIDER_MODEL").ok().or_else(|| {
+            if config.llm.aider_model.is_empty() {
+                None
+            } else {
+                Some(config.llm.aider_model.clone())
+            }
+        });
 
         let timeout_secs = config.llm.timeout_secs;
 
@@ -70,15 +67,20 @@ impl AiderEngine {
 
     /// Send a message to Aider and return the response text.
     pub async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
-        let system_prompt = prompts::system_prompt(&self.personality, &self.agent_name, ctx.tools, Some(&self.timezone), Some(&self.locale), ctx.prompt_skills);
-        let prompt = format!(
-            "{}\n\n---\n\nThe user says: {}",
-            system_prompt, ctx.message
+        let system_prompt = prompts::system_prompt(
+            &self.personality,
+            &self.agent_name,
+            ctx.tools,
+            Some(&self.timezone),
+            Some(&self.locale),
+            ctx.prompt_skills,
         );
+        let prompt = format!("{}\n\n---\n\nThe user says: {}", system_prompt, ctx.message);
 
         let mut cmd = Command::new(&self.aider_bin);
 
-        cmd.arg("--message").arg(&prompt)
+        cmd.arg("--message")
+            .arg(&prompt)
             .arg("--yes")
             .arg("--no-auto-commits")
             .arg("--no-stream")
@@ -100,18 +102,15 @@ impl AiderEngine {
         );
 
         let child = cmd.spawn().map_err(|e| {
-            SafeAgentError::Llm(format!(
-                "failed to spawn aider ({}): {e}",
-                self.aider_bin
-            ))
+            SafeAgentError::Llm(format!("failed to spawn aider ({}): {e}", self.aider_bin))
         })?;
 
         let output = if self.timeout_secs > 0 {
             let timeout = Duration::from_secs(self.timeout_secs);
             match tokio::time::timeout(timeout, child.wait_with_output()).await {
-                Ok(result) => result.map_err(|e| {
-                    SafeAgentError::Llm(format!("aider failed: {e}"))
-                })?,
+                Ok(result) => {
+                    result.map_err(|e| SafeAgentError::Llm(format!("aider failed: {e}")))?
+                }
                 Err(_) => {
                     warn!(timeout_secs = self.timeout_secs, "aider timed out");
                     return Err(SafeAgentError::Llm(format!(
@@ -121,9 +120,10 @@ impl AiderEngine {
                 }
             }
         } else {
-            child.wait_with_output().await.map_err(|e| {
-                SafeAgentError::Llm(format!("aider failed: {e}"))
-            })?
+            child
+                .wait_with_output()
+                .await
+                .map_err(|e| SafeAgentError::Llm(format!("aider failed: {e}")))?
         };
 
         if !output.status.success() {
@@ -140,16 +140,12 @@ impl AiderEngine {
             )));
         }
 
-        let response = String::from_utf8_lossy(&output.stdout)
-            .trim()
-            .to_string();
+        let response = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
         info!(response_len = response.len(), "aider response received");
 
         if response.is_empty() {
-            return Err(SafeAgentError::Llm(
-                "aider returned empty response".into(),
-            ));
+            return Err(SafeAgentError::Llm("aider returned empty response".into()));
         }
 
         Ok(response)

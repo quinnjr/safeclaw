@@ -60,10 +60,7 @@ impl WhatsAppBackend {
                     self.config.webhook_port
                 ),
             )
-            .env(
-                "ALLOWED_NUMBERS",
-                self.config.allowed_numbers.join(","),
-            )
+            .env("ALLOWED_NUMBERS", self.config.allowed_numbers.join(","))
             .kill_on_drop(true)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -94,7 +91,6 @@ impl WhatsAppBackend {
             "whatsapp-bridge/index.js not found".to_string(),
         ))
     }
-
 }
 
 #[async_trait]

@@ -43,7 +43,11 @@ pub async fn start(
         .ok()
         .filter(|u| !u.is_empty())
         .or_else(|| {
-            if config.url.is_empty() { None } else { Some(config.url.clone()) }
+            if config.url.is_empty() {
+                None
+            } else {
+                Some(config.url.clone())
+            }
         });
 
     if let Some(url) = static_url {
@@ -52,8 +56,7 @@ pub async fn start(
         return None;
     }
 
-    let bin = std::env::var("TAILSCALE_BIN")
-        .unwrap_or_else(|_| config.bin.clone());
+    let bin = std::env::var("TAILSCALE_BIN").unwrap_or_else(|_| config.bin.clone());
 
     // Discover hostname: config override or `tailscale status --json`
     let hostname = if !config.hostname.is_empty() {
@@ -75,8 +78,7 @@ pub async fn start(
     };
 
     let mut cmd = Command::new(&bin);
-    cmd.arg(subcommand)
-        .arg(local_port.to_string());
+    cmd.arg(subcommand).arg(local_port.to_string());
 
     cmd.stdin(Stdio::null())
         .stdout(Stdio::inherit())

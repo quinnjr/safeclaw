@@ -41,8 +41,14 @@ impl Tool for DocumentTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let file = params.get("file").and_then(|v| v.as_str()).unwrap_or_default();
-        let max_chars = params.get("max_chars").and_then(|v| v.as_u64()).unwrap_or(50_000) as usize;
+        let file = params
+            .get("file")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let max_chars = params
+            .get("max_chars")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(50_000) as usize;
 
         if file.is_empty() {
             return Ok(ToolOutput::error("file path or URL is required"));
@@ -63,7 +69,11 @@ impl Tool for DocumentTool {
             }
         };
 
-        let ext = file.rsplit('.').next().map(|s| s.to_lowercase()).unwrap_or_default();
+        let ext = file
+            .rsplit('.')
+            .next()
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default();
         debug!(file, ext = %ext, size = bytes.len(), "extracting document");
 
         let text = match ext.as_str() {
@@ -78,19 +88,28 @@ impl Tool for DocumentTool {
                 // Try as UTF-8 text, fallback to error
                 match String::from_utf8(bytes) {
                     Ok(s) => s,
-                    Err(_) => return Ok(ToolOutput::error(format!(
-                        "unsupported document format: .{ext}"
-                    ))),
+                    Err(_) => {
+                        return Ok(ToolOutput::error(format!(
+                            "unsupported document format: .{ext}"
+                        )));
+                    }
                 }
             }
         };
 
         if text.is_empty() {
-            return Ok(ToolOutput::error("no text could be extracted from the document"));
+            return Ok(ToolOutput::error(
+                "no text could be extracted from the document",
+            ));
         }
 
         let truncated = if text.len() > max_chars {
-            format!("{}...\n\n[truncated at {} chars, total {}]", &text[..max_chars], max_chars, text.len())
+            format!(
+                "{}...\n\n[truncated at {} chars, total {}]",
+                &text[..max_chars],
+                max_chars,
+                text.len()
+            )
         } else {
             text
         };

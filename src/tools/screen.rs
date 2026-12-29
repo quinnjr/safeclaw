@@ -56,10 +56,17 @@ impl Tool for ScreenTool {
     }
 
     async fn execute(&self, params: serde_json::Value, ctx: &ToolContext) -> Result<ToolOutput> {
-        let action = params.get("action").and_then(|v| v.as_str()).unwrap_or_default();
-        let prompt = params.get("prompt").and_then(|v| v.as_str())
+        let action = params
+            .get("action")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default();
+        let prompt = params
+            .get("prompt")
+            .and_then(|v| v.as_str())
             .unwrap_or("Describe what is on screen.");
-        let output = params.get("output").and_then(|v| v.as_str())
+        let output = params
+            .get("output")
+            .and_then(|v| v.as_str())
             .unwrap_or("screenshot.png");
 
         match action {
@@ -72,12 +79,14 @@ impl Tool for ScreenTool {
 }
 
 impl ScreenTool {
-    async fn take_screenshot(&self, ctx: &ToolContext, prompt: &str, output: &str) -> Result<ToolOutput> {
+    async fn take_screenshot(
+        &self,
+        ctx: &ToolContext,
+        prompt: &str,
+        output: &str,
+    ) -> Result<ToolOutput> {
         // Try multiple screenshot tools in order
-        let result = tokio::process::Command::new("grim")
-            .arg("-")
-            .output()
-            .await;
+        let result = tokio::process::Command::new("grim").arg("-").output().await;
 
         let png_bytes = match result {
             Ok(out) if out.status.success() && !out.stdout.is_empty() => out.stdout,
@@ -98,9 +107,11 @@ impl ScreenTool {
                             .await;
                         match result {
                             Ok(out) if out.status.success() && !out.stdout.is_empty() => out.stdout,
-                            _ => return Ok(ToolOutput::error(
-                                "no screenshot tool available (install grim, scrot, or imagemagick)"
-                            )),
+                            _ => {
+                                return Ok(ToolOutput::error(
+                                    "no screenshot tool available (install grim, scrot, or imagemagick)",
+                                ));
+                            }
                         }
                     }
                 }
@@ -113,16 +124,11 @@ impl ScreenTool {
         let _ = ctx.sandbox.write(std::path::Path::new(output), &png_bytes);
 
         // Analyze with vision if we have an agent
-        let agent = self
-            .agent_ref
-            .get()
-            .and_then(|w| w.upgrade());
+        let agent = self.agent_ref.get().and_then(|w| w.upgrade());
 
         if let Some(agent) = agent {
-            let b64 = base64::Engine::encode(
-                &base64::engine::general_purpose::STANDARD,
-                &png_bytes,
-            );
+            let b64 =
+                base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &png_bytes);
             let gen_ctx = crate::llm::GenerateContext {
                 message: prompt,
                 tools: None,
@@ -140,11 +146,17 @@ impl ScreenTool {
                 )),
                 Err(e) => {
                     warn!(err = %e, "vision analysis of screenshot failed");
-                    Ok(ToolOutput::ok(format!("Screenshot saved to {output} ({} bytes), but vision analysis failed: {e}", png_bytes.len())))
+                    Ok(ToolOutput::ok(format!(
+                        "Screenshot saved to {output} ({} bytes), but vision analysis failed: {e}",
+                        png_bytes.len()
+                    )))
                 }
             }
         } else {
-            Ok(ToolOutput::ok(format!("Screenshot saved to {output} ({} bytes)", png_bytes.len())))
+            Ok(ToolOutput::ok(format!(
+                "Screenshot saved to {output} ({} bytes)",
+                png_bytes.len()
+            )))
         }
     }
 
@@ -156,9 +168,7 @@ impl ScreenTool {
             .await;
 
         let text = match result {
-            Ok(out) if out.status.success() => {
-                String::from_utf8_lossy(&out.stdout).to_string()
-            }
+            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).to_string(),
             _ => {
                 let result = tokio::process::Command::new("xclip")
                     .args(["-selection", "clipboard", "-o"])
@@ -177,9 +187,11 @@ impl ScreenTool {
                             Ok(out) if out.status.success() => {
                                 String::from_utf8_lossy(&out.stdout).to_string()
                             }
-                            _ => return Ok(ToolOutput::error(
-                                "no clipboard tool available (install wl-clipboard, xclip, or xsel)"
-                            )),
+                            _ => {
+                                return Ok(ToolOutput::error(
+                                    "no clipboard tool available (install wl-clipboard, xclip, or xsel)",
+                                ));
+                            }
                         }
                     }
                 }
@@ -209,23 +221,20 @@ impl ScreenTool {
                     .await;
                 match result {
                     Ok(out) if out.status.success() && !out.stdout.is_empty() => out.stdout,
-                    _ => return Ok(ToolOutput::error(
-                        "no image in clipboard or clipboard tool not available"
-                    )),
+                    _ => {
+                        return Ok(ToolOutput::error(
+                            "no image in clipboard or clipboard tool not available",
+                        ));
+                    }
                 }
             }
         };
 
-        let agent = self
-            .agent_ref
-            .get()
-            .and_then(|w| w.upgrade());
+        let agent = self.agent_ref.get().and_then(|w| w.upgrade());
 
         if let Some(agent) = agent {
-            let b64 = base64::Engine::encode(
-                &base64::engine::general_purpose::STANDARD,
-                &png_bytes,
-            );
+            let b64 =
+                base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &png_bytes);
             let gen_ctx = crate::llm::GenerateContext {
                 message: prompt,
                 tools: None,
@@ -238,10 +247,15 @@ impl ScreenTool {
 
             match agent.llm.generate(&gen_ctx).await {
                 Ok(analysis) => Ok(ToolOutput::ok(analysis)),
-                Err(e) => Ok(ToolOutput::error(format!("clipboard image analysis failed: {e}"))),
+                Err(e) => Ok(ToolOutput::error(format!(
+                    "clipboard image analysis failed: {e}"
+                ))),
             }
         } else {
-            Ok(ToolOutput::ok(format!("Clipboard contains an image ({} bytes)", png_bytes.len())))
+            Ok(ToolOutput::ok(format!(
+                "Clipboard contains an image ({} bytes)",
+                png_bytes.len()
+            )))
         }
     }
 }

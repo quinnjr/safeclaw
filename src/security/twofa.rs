@@ -92,10 +92,7 @@ impl TwoFactorManager {
 
         // Check if there's a confirmed challenge for this exact tool+params
         for (id, challenge) in challenges.iter() {
-            if challenge.tool == tool_name
-                && challenge.params == *params
-                && challenge.confirmed
-            {
+            if challenge.tool == tool_name && challenge.params == *params && challenge.confirmed {
                 info!(tool = %tool_name, challenge_id = %id, "2FA challenge confirmed — proceeding");
                 let id = id.clone();
                 challenges.remove(&id);
@@ -135,12 +132,12 @@ impl TwoFactorManager {
     /// Confirm a pending challenge.
     pub fn confirm(&self, challenge_id: &str) -> bool {
         let mut challenges = self.challenges.lock().unwrap();
-        if let Some(challenge) = challenges.get_mut(challenge_id) {
-            if !challenge.confirmed {
-                challenge.confirmed = true;
-                info!(challenge_id, tool = %challenge.tool, "2FA challenge confirmed");
-                return true;
-            }
+        if let Some(challenge) = challenges.get_mut(challenge_id)
+            && !challenge.confirmed
+        {
+            challenge.confirmed = true;
+            info!(challenge_id, tool = %challenge.tool, "2FA challenge confirmed");
+            return true;
         }
         warn!(challenge_id, "2FA challenge not found or already confirmed");
         false
@@ -197,7 +194,12 @@ mod tests {
     #[test]
     fn test_challenge_created() {
         let mgr = TwoFactorManager::new(vec!["exec".to_string()]);
-        match mgr.check("exec", &serde_json::json!({"command": "rm -rf /"}), "delete all", "agent") {
+        match mgr.check(
+            "exec",
+            &serde_json::json!({"command": "rm -rf /"}),
+            "delete all",
+            "agent",
+        ) {
             TwoFactorVerdict::ChallengeCreated(id) => {
                 assert!(!id.is_empty());
             }

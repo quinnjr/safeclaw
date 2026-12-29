@@ -28,18 +28,15 @@ pub struct ClineEngine {
 
 impl ClineEngine {
     pub fn new(config: &Config) -> Result<Self> {
-        let cline_bin = std::env::var("CLINE_BIN")
-            .unwrap_or_else(|_| config.llm.cline_bin.clone());
+        let cline_bin = std::env::var("CLINE_BIN").unwrap_or_else(|_| config.llm.cline_bin.clone());
 
-        let model = std::env::var("CLINE_MODEL")
-            .ok()
-            .or_else(|| {
-                if config.llm.cline_model.is_empty() {
-                    None
-                } else {
-                    Some(config.llm.cline_model.clone())
-                }
-            });
+        let model = std::env::var("CLINE_MODEL").ok().or_else(|| {
+            if config.llm.cline_model.is_empty() {
+                None
+            } else {
+                Some(config.llm.cline_model.clone())
+            }
+        });
 
         let timeout_secs = config.llm.timeout_secs;
 
@@ -72,16 +69,12 @@ impl ClineEngine {
             Some(&self.locale),
             ctx.prompt_skills,
         );
-        let prompt = format!(
-            "{}\n\n---\n\nThe user says: {}",
-            system_prompt, ctx.message
-        );
+        let prompt = format!("{}\n\n---\n\nThe user says: {}", system_prompt, ctx.message);
 
         let mut cmd = Command::new(&self.cline_bin);
 
         // Cline CLI accepts a prompt string and --yes for auto-approval
-        cmd.arg("--yes")
-            .arg(&prompt);
+        cmd.arg("--yes").arg(&prompt);
 
         if let Some(model) = &self.model {
             cmd.arg("--model").arg(model);
@@ -108,9 +101,9 @@ impl ClineEngine {
         let output = if self.timeout_secs > 0 {
             let timeout = Duration::from_secs(self.timeout_secs);
             match tokio::time::timeout(timeout, child.wait_with_output()).await {
-                Ok(result) => result.map_err(|e| {
-                    SafeAgentError::Llm(format!("cline CLI failed: {e}"))
-                })?,
+                Ok(result) => {
+                    result.map_err(|e| SafeAgentError::Llm(format!("cline CLI failed: {e}")))?
+                }
                 Err(_) => {
                     warn!(timeout_secs = self.timeout_secs, "cline CLI timed out");
                     return Err(SafeAgentError::Llm(format!(
@@ -120,9 +113,10 @@ impl ClineEngine {
                 }
             }
         } else {
-            child.wait_with_output().await.map_err(|e| {
-                SafeAgentError::Llm(format!("cline CLI failed: {e}"))
-            })?
+            child
+                .wait_with_output()
+                .await
+                .map_err(|e| SafeAgentError::Llm(format!("cline CLI failed: {e}")))?
         };
 
         if !output.status.success() {
@@ -139,9 +133,7 @@ impl ClineEngine {
             )));
         }
 
-        let response = String::from_utf8_lossy(&output.stdout)
-            .trim()
-            .to_string();
+        let response = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
         info!(response_len = response.len(), "cline CLI response received");
 

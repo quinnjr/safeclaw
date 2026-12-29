@@ -200,7 +200,10 @@ mod tests {
             params: serde_json::Value,
             _ctx: &ToolContext,
         ) -> Result<ToolOutput> {
-            let input = params.get("input").and_then(|v| v.as_str()).unwrap_or("default");
+            let input = params
+                .get("input")
+                .and_then(|v| v.as_str())
+                .unwrap_or("default");
             Ok(ToolOutput::ok(format!("mock: {}", input)))
         }
     }
@@ -332,8 +335,14 @@ mod tests {
     #[should_panic(expected = "duplicate tool name")]
     fn test_tool_registry_duplicate_panics() {
         let mut reg = ToolRegistry::new();
-        reg.register(Box::new(MockTool { name: "dup", description: "a" }));
-        reg.register(Box::new(MockTool { name: "dup", description: "b" }));
+        reg.register(Box::new(MockTool {
+            name: "dup",
+            description: "a",
+        }));
+        reg.register(Box::new(MockTool {
+            name: "dup",
+            description: "b",
+        }));
     }
 
     #[tokio::test]

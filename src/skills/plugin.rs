@@ -100,7 +100,11 @@ impl PluginRegistry {
                         );
                         continue;
                     }
-                    info!("loaded plugin: {} from {}", plugin.manifest.name, path.display());
+                    info!(
+                        "loaded plugin: {} from {}",
+                        plugin.manifest.name,
+                        path.display()
+                    );
                     self.plugins.push(plugin);
                     count += 1;
                 }
@@ -146,11 +150,7 @@ impl PluginRegistry {
         })?;
 
         let manifest: PluginManifest = serde_json::from_str(&content).map_err(|e| {
-            SafeAgentError::Plugin(format!(
-                "invalid plugin.json in {}: {}",
-                dir.display(),
-                e
-            ))
+            SafeAgentError::Plugin(format!("invalid plugin.json in {}: {}", dir.display(), e))
         })?;
 
         let mut prompt_skills = Vec::new();
@@ -273,9 +273,7 @@ impl PluginRegistry {
 
             // If the pattern contains a wildcard, enumerate the parent
             if pattern.contains('*') {
-                let parent = full_pattern_path
-                    .parent()
-                    .unwrap_or(plugin_dir);
+                let parent = full_pattern_path.parent().unwrap_or(plugin_dir);
 
                 // For a pattern like "skills/*", parent is "skills/" and
                 // we match all immediate subdirectories.
@@ -290,10 +288,7 @@ impl PluginRegistry {
                     })?;
                     for entry in entries {
                         let entry = entry.map_err(|e| {
-                            SafeAgentError::Plugin(format!(
-                                "failed to read entry for glob: {}",
-                                e
-                            ))
+                            SafeAgentError::Plugin(format!("failed to read entry for glob: {}", e))
                         })?;
                         let path = entry.path();
                         if path.is_dir() {
@@ -482,8 +477,7 @@ mod tests {
         std::fs::create_dir(&disabled_dir).unwrap();
         write_skill_md(&disabled_dir, "disabled-skill");
 
-        let mut registry =
-            PluginRegistry::new(vec!["disabled-skill".to_string()]);
+        let mut registry = PluginRegistry::new(vec!["disabled-skill".to_string()]);
         let count = registry.scan_dir(&plugins_dir).unwrap();
 
         assert_eq!(count, 1);

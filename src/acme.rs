@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::Router;
-use rustls_acme::caches::DirCache;
 use rustls_acme::AcmeConfig;
+use rustls_acme::caches::DirCache;
 use tokio::sync::broadcast;
 use tokio_stream::StreamExt;
 use tracing::{error, info};
@@ -41,10 +41,10 @@ pub fn resolve_tls_config(config: &Config) -> TlsConfig {
         tls.acme_cache_dir = dir;
     }
 
-    if let Ok(port) = std::env::var("ACME_PORT") {
-        if let Ok(p) = port.parse::<u16>() {
-            tls.acme_port = p;
-        }
+    if let Ok(port) = std::env::var("ACME_PORT")
+        && let Ok(p) = port.parse::<u16>()
+    {
+        tls.acme_port = p;
     }
 
     tls

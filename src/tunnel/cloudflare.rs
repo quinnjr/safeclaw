@@ -27,7 +27,11 @@ pub async fn start(
         .ok()
         .filter(|u| !u.is_empty())
         .or_else(|| {
-            if config.url.is_empty() { None } else { Some(config.url.clone()) }
+            if config.url.is_empty() {
+                None
+            } else {
+                Some(config.url.clone())
+            }
         });
 
     if let Some(url) = static_url {
@@ -36,8 +40,7 @@ pub async fn start(
         return None;
     }
 
-    let bin = std::env::var("CLOUDFLARED_BIN")
-        .unwrap_or_else(|_| config.bin.clone());
+    let bin = std::env::var("CLOUDFLARED_BIN").unwrap_or_else(|_| config.bin.clone());
 
     let mut cmd = Command::new(&bin);
 
@@ -111,7 +114,8 @@ pub async fn start(
 fn extract_quick_tunnel_url(line: &str) -> Option<String> {
     if let Some(start) = line.find("https://") {
         let rest = &line[start..];
-        let end = rest.find(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+        let end = rest
+            .find(|c: char| c.is_whitespace() || c == '"' || c == '\'')
             .unwrap_or(rest.len());
         let url = &rest[..end];
         if url.contains("trycloudflare.com") {

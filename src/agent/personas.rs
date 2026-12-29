@@ -138,8 +138,8 @@ pub async fn get_persona(
 /// List all personas.
 pub async fn list_personas(db: &Arc<Mutex<Connection>>) -> Result<Vec<Persona>> {
     let db = db.lock().await;
-    let mut stmt = db
-        .prepare("SELECT id, name, personality, tools, created_at FROM personas ORDER BY id")?;
+    let mut stmt =
+        db.prepare("SELECT id, name, personality, tools, created_at FROM personas ORDER BY id")?;
 
     let personas = stmt
         .query_map([], |row| {

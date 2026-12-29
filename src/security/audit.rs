@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use tracing::error;
 
+use crate::tools::ToolCall;
+
 /// Structured audit log for every security-relevant event.
 ///
 /// Events include tool executions, approval decisions, LLM calls,
@@ -40,38 +42,41 @@ pub struct AuditSummary {
     pub permission_denials: u64,
 }
 
+/// One row for the audit log. Fields that don't apply stay `None`.
+#[derive(Debug, Default)]
+pub struct AuditEvent<'a> {
+    pub event_type: &'a str,
+    pub tool: Option<&'a str>,
+    pub action: Option<&'a str>,
+    pub user_context: Option<&'a str>,
+    pub reasoning: Option<&'a str>,
+    pub params_json: Option<&'a str>,
+    pub result: Option<&'a str>,
+    pub success: Option<bool>,
+    pub source: &'a str,
+}
+
 impl AuditLogger {
     pub fn new(db: Arc<Mutex<Connection>>) -> Self {
         Self { db }
     }
 
     /// Log a security-relevant event.
-    pub async fn log(
-        &self,
-        event_type: &str,
-        tool: Option<&str>,
-        action: Option<&str>,
-        user_context: Option<&str>,
-        reasoning: Option<&str>,
-        params_json: Option<&str>,
-        result: Option<&str>,
-        success: Option<bool>,
-        source: &str,
-    ) {
+    pub async fn log(&self, event: AuditEvent<'_>) {
         let db = self.db.lock().await;
         if let Err(e) = db.execute(
             "INSERT INTO audit_log (event_type, tool, action, user_context, reasoning, params_json, result, success, source)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             rusqlite::params![
-                event_type,
-                tool,
-                action,
-                user_context,
-                reasoning,
-                params_json,
-                result,
-                success,
-                source,
+                event.event_type,
+                event.tool,
+                event.action,
+                event.user_context,
+                event.reasoning,
+                event.params_json,
+                event.result,
+                event.success,
+                event.source,
             ],
         ) {
             error!("failed to write audit log: {e}");
@@ -81,112 +86,90 @@ impl AuditLogger {
     /// Convenience: log a tool execution.
     pub async fn log_tool_call(
         &self,
-        tool_name: &str,
-        params: &serde_json::Value,
+        call: &ToolCall,
         result_preview: &str,
         success: bool,
         source: &str,
-        reasoning: &str,
         user_context: &str,
     ) {
-        let params_str = serde_json::to_string(params).unwrap_or_default();
-        self.log(
-            "tool_call",
-            Some(tool_name),
-            Some(if success { "execute" } else { "fail" }),
-            Some(user_context),
-            Some(reasoning),
-            Some(&params_str),
-            Some(result_preview),
-            Some(success),
+        let params_str = serde_json::to_string(&call.params).unwrap_or_default();
+        self.log(AuditEvent {
+            event_type: "tool_call",
+            tool: Some(&call.tool),
+            action: Some(if success { "execute" } else { "fail" }),
+            user_context: Some(user_context),
+            reasoning: Some(&call.reasoning),
+            params_json: Some(&params_str),
+            result: Some(result_preview),
+            success: Some(success),
             source,
-        )
+        })
         .await;
     }
 
     /// Convenience: log an approval decision.
-    pub async fn log_approval(
-        &self,
-        tool_name: &str,
-        action: &str,
-        reasoning: &str,
-        source: &str,
-    ) {
-        self.log(
-            "approval",
-            Some(tool_name),
-            Some(action),
-            None,
-            Some(reasoning),
-            None,
-            None,
-            None,
+    pub async fn log_approval(&self, tool_name: &str, action: &str, reasoning: &str, source: &str) {
+        self.log(AuditEvent {
+            event_type: "approval",
+            tool: Some(tool_name),
+            action: Some(action),
+            reasoning: Some(reasoning),
             source,
-        )
+            ..AuditEvent::default()
+        })
         .await;
     }
 
     /// Convenience: log a rate-limit event.
     pub async fn log_rate_limit(&self, tool_name: &str, source: &str) {
-        self.log(
-            "rate_limit",
-            Some(tool_name),
-            Some("block"),
-            None,
-            None,
-            None,
-            Some("rate limit exceeded"),
-            Some(false),
+        self.log(AuditEvent {
+            event_type: "rate_limit",
+            tool: Some(tool_name),
+            action: Some("block"),
+            result: Some("rate limit exceeded"),
+            success: Some(false),
             source,
-        )
+            ..AuditEvent::default()
+        })
         .await;
     }
 
     /// Convenience: log PII detection.
     pub async fn log_pii_detected(&self, description: &str, action: &str, source: &str) {
-        self.log(
-            "pii_detected",
-            None,
-            Some(action),
-            None,
-            None,
-            None,
-            Some(description),
-            Some(false),
+        self.log(AuditEvent {
+            event_type: "pii_detected",
+            action: Some(action),
+            result: Some(description),
+            success: Some(false),
             source,
-        )
+            ..AuditEvent::default()
+        })
         .await;
     }
 
     /// Convenience: log 2FA challenge.
     pub async fn log_2fa(&self, tool_name: &str, action: &str, source: &str) {
-        self.log(
-            "2fa",
-            Some(tool_name),
-            Some(action),
-            None,
-            None,
-            None,
-            None,
-            None,
+        self.log(AuditEvent {
+            event_type: "2fa",
+            tool: Some(tool_name),
+            action: Some(action),
             source,
-        )
+            ..AuditEvent::default()
+        })
         .await;
     }
 
     /// Convenience: log permission denied.
     pub async fn log_permission_denied(&self, tool_name: &str, reason: &str, source: &str) {
-        self.log(
-            "permission_denied",
-            Some(tool_name),
-            Some("block"),
-            None,
-            None,
-            None,
-            Some(reason),
-            Some(false),
+        self.log(AuditEvent {
+            event_type: "permission_denied",
+            tool: Some(tool_name),
+            action: Some("block"),
+            result: Some(reason),
+            success: Some(false),
             source,
-        )
+            ..AuditEvent::default()
+        })
         .await;
     }
 
@@ -239,7 +222,8 @@ impl AuditLogger {
             ),
         };
 
-        let params_refs: Vec<&dyn rusqlite::types::ToSql> = params_vec.iter().map(|p| p.as_ref()).collect();
+        let params_refs: Vec<&dyn rusqlite::types::ToSql> =
+            params_vec.iter().map(|p| p.as_ref()).collect();
 
         let mut stmt = match db.prepare(sql) {
             Ok(s) => s,
@@ -360,21 +344,19 @@ impl AuditLogger {
                  WHERE id <= ?1 AND (tool = ?2 OR event_type IN ('approval', 'rate_limit', '2fa', 'pii_detected', 'permission_denied')) \
                  AND created_at >= datetime(?3, '-1 minute') \
                  ORDER BY id DESC LIMIT 10";
-            if let Ok(mut stmt) = db.prepare(sql) {
-                if let Ok(rows) = stmt.query_map(
-                    rusqlite::params![audit_id, t, created_at],
-                    row_to_entry,
-                ) {
-                    entries = rows.filter_map(|r| r.ok()).collect();
-                }
+            if let Ok(mut stmt) = db.prepare(sql)
+                && let Ok(rows) =
+                    stmt.query_map(rusqlite::params![audit_id, t, created_at], row_to_entry)
+            {
+                entries = rows.filter_map(|r| r.ok()).collect();
             }
         } else {
             let sql = "SELECT id, event_type, tool, action, user_context, reasoning, params_json, result, success, source, created_at \
                  FROM audit_log WHERE id <= ?1 ORDER BY id DESC LIMIT 10";
-            if let Ok(mut stmt) = db.prepare(sql) {
-                if let Ok(rows) = stmt.query_map([audit_id], row_to_entry) {
-                    entries = rows.filter_map(|r| r.ok()).collect();
-                }
+            if let Ok(mut stmt) = db.prepare(sql)
+                && let Ok(rows) = stmt.query_map([audit_id], row_to_entry)
+            {
+                entries = rows.filter_map(|r| r.ok()).collect();
             }
         }
 
@@ -393,14 +375,30 @@ mod tests {
         AuditLogger::new(Arc::new(Mutex::new(conn)))
     }
 
+    fn call(tool: &str, params: serde_json::Value, reasoning: &str) -> ToolCall {
+        ToolCall {
+            tool: tool.into(),
+            params,
+            reasoning: reasoning.into(),
+        }
+    }
+
     #[tokio::test]
     async fn test_log_and_recent() {
         let logger = make_logger().await;
         logger
-            .log_tool_call("exec", &serde_json::json!({"cmd": "ls"}), "file list", true, "agent", "list files", "user said ls")
+            .log_tool_call(
+                &call("exec", serde_json::json!({"cmd": "ls"}), "list files"),
+                "file list",
+                true,
+                "agent",
+                "user said ls",
+            )
             .await;
         logger.log_rate_limit("exec", "agent").await;
-        logger.log_pii_detected("SSN found", "redact", "agent").await;
+        logger
+            .log_pii_detected("SSN found", "redact", "agent")
+            .await;
 
         let entries = logger.recent(10, 0, None, None).await;
         assert_eq!(entries.len(), 3);
@@ -412,7 +410,15 @@ mod tests {
     #[tokio::test]
     async fn test_filter_by_event_type() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "").await;
+        logger
+            .log_tool_call(
+                &call("exec", serde_json::json!({}), ""),
+                "ok",
+                true,
+                "agent",
+                "",
+            )
+            .await;
         logger.log_rate_limit("exec", "agent").await;
 
         let entries = logger.recent(10, 0, Some("rate_limit"), None).await;
@@ -423,8 +429,24 @@ mod tests {
     #[tokio::test]
     async fn test_filter_by_tool() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "").await;
-        logger.log_tool_call("web_search", &serde_json::json!({}), "ok", true, "agent", "", "").await;
+        logger
+            .log_tool_call(
+                &call("exec", serde_json::json!({}), ""),
+                "ok",
+                true,
+                "agent",
+                "",
+            )
+            .await;
+        logger
+            .log_tool_call(
+                &call("web_search", serde_json::json!({}), ""),
+                "ok",
+                true,
+                "agent",
+                "",
+            )
+            .await;
 
         let entries = logger.recent(10, 0, None, Some("web_search")).await;
         assert_eq!(entries.len(), 1);
@@ -434,14 +456,36 @@ mod tests {
     #[tokio::test]
     async fn test_summary() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "ok", true, "agent", "", "").await;
-        logger.log_tool_call("exec", &serde_json::json!({}), "fail", false, "agent", "", "").await;
+        logger
+            .log_tool_call(
+                &call("exec", serde_json::json!({}), ""),
+                "ok",
+                true,
+                "agent",
+                "",
+            )
+            .await;
+        logger
+            .log_tool_call(
+                &call("exec", serde_json::json!({}), ""),
+                "fail",
+                false,
+                "agent",
+                "",
+            )
+            .await;
         logger.log_rate_limit("exec", "agent").await;
         logger.log_pii_detected("SSN", "redact", "agent").await;
         logger.log_2fa("exec", "challenge", "agent").await;
-        logger.log_permission_denied("exec", "blocked", "agent").await;
-        logger.log_approval("exec", "approve", "ok", "dashboard").await;
-        logger.log_approval("exec", "reject", "no", "dashboard").await;
+        logger
+            .log_permission_denied("exec", "blocked", "agent")
+            .await;
+        logger
+            .log_approval("exec", "approve", "ok", "dashboard")
+            .await;
+        logger
+            .log_approval("exec", "reject", "no", "dashboard")
+            .await;
 
         let summary = logger.summary().await;
         assert_eq!(summary.total_events, 8);
@@ -457,7 +501,15 @@ mod tests {
     #[tokio::test]
     async fn test_explain_action() {
         let logger = make_logger().await;
-        logger.log_tool_call("exec", &serde_json::json!({"cmd": "rm -rf /"}), "done", true, "agent", "delete all", "user said delete").await;
+        logger
+            .log_tool_call(
+                &call("exec", serde_json::json!({"cmd": "rm -rf /"}), "delete all"),
+                "done",
+                true,
+                "agent",
+                "user said delete",
+            )
+            .await;
 
         let entries = logger.recent(1, 0, None, None).await;
         let chain = logger.explain_action(entries[0].id).await;

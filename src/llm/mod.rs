@@ -7,10 +7,10 @@ mod claude;
 mod cline;
 mod codex;
 mod gemini;
-mod ollama;
-mod openrouter;
 #[cfg(feature = "local")]
 mod local;
+mod ollama;
+mod openrouter;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -56,7 +56,11 @@ impl LlmPluginRegistry {
 
     /// Register a new backend plugin.
     pub fn register(&mut self, key: &str, backend: Arc<dyn LlmBackend>) {
-        info!(backend = key, name = backend.name(), "LLM plugin registered");
+        info!(
+            backend = key,
+            name = backend.name(),
+            "LLM plugin registered"
+        );
         self.backends.insert(key.to_string(), backend);
     }
 
@@ -69,14 +73,15 @@ impl LlmPluginRegistry {
     pub fn list(&self) -> Vec<String> {
         self.backends.keys().cloned().collect()
     }
-
 }
 
 // -- Trait implementations for built-in backends ----------------------------
 
 #[async_trait::async_trait]
 impl LlmBackend for claude::ClaudeEngine {
-    fn name(&self) -> &str { "Claude CLI" }
+    fn name(&self) -> &str {
+        "Claude CLI"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -84,7 +89,9 @@ impl LlmBackend for claude::ClaudeEngine {
 
 #[async_trait::async_trait]
 impl LlmBackend for cline::ClineEngine {
-    fn name(&self) -> &str { "Cline CLI" }
+    fn name(&self) -> &str {
+        "Cline CLI"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -92,7 +99,9 @@ impl LlmBackend for cline::ClineEngine {
 
 #[async_trait::async_trait]
 impl LlmBackend for codex::CodexEngine {
-    fn name(&self) -> &str { "Codex CLI" }
+    fn name(&self) -> &str {
+        "Codex CLI"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -100,7 +109,9 @@ impl LlmBackend for codex::CodexEngine {
 
 #[async_trait::async_trait]
 impl LlmBackend for gemini::GeminiEngine {
-    fn name(&self) -> &str { "Gemini CLI" }
+    fn name(&self) -> &str {
+        "Gemini CLI"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -108,7 +119,9 @@ impl LlmBackend for gemini::GeminiEngine {
 
 #[async_trait::async_trait]
 impl LlmBackend for aider::AiderEngine {
-    fn name(&self) -> &str { "Aider" }
+    fn name(&self) -> &str {
+        "Aider"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -116,7 +129,9 @@ impl LlmBackend for aider::AiderEngine {
 
 #[async_trait::async_trait]
 impl LlmBackend for openrouter::OpenRouterEngine {
-    fn name(&self) -> &str { "OpenRouter API" }
+    fn name(&self) -> &str {
+        "OpenRouter API"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -124,7 +139,9 @@ impl LlmBackend for openrouter::OpenRouterEngine {
 
 #[async_trait::async_trait]
 impl LlmBackend for ollama::OllamaEngine {
-    fn name(&self) -> &str { "Ollama" }
+    fn name(&self) -> &str {
+        "Ollama"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -133,7 +150,9 @@ impl LlmBackend for ollama::OllamaEngine {
 #[cfg(feature = "local")]
 #[async_trait::async_trait]
 impl LlmBackend for local::LocalEngine {
-    fn name(&self) -> &str { "local GGUF" }
+    fn name(&self) -> &str {
+        "local GGUF"
+    }
     async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
         self.generate(ctx).await
     }
@@ -204,8 +223,8 @@ impl LlmEngine {
         let requested_keys: Vec<String> = if !config.llm.failover_chain.is_empty() {
             config.llm.failover_chain.clone()
         } else {
-            let backend = std::env::var("LLM_BACKEND")
-                .unwrap_or_else(|_| config.llm.backend.clone());
+            let backend =
+                std::env::var("LLM_BACKEND").unwrap_or_else(|_| config.llm.backend.clone());
             vec![backend]
         };
 
@@ -271,7 +290,9 @@ impl LlmEngine {
                 }
                 Ok(_empty) => {
                     tracing::warn!(backend = %key, "LLM backend returned empty response, trying next");
-                    last_err = Some(SafeAgentError::Llm(format!("{key} returned empty response")));
+                    last_err = Some(SafeAgentError::Llm(format!(
+                        "{key} returned empty response"
+                    )));
                 }
                 Err(e) => {
                     tracing::warn!(backend = %key, err = %e, "LLM backend failed, trying next");

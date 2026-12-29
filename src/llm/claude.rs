@@ -31,21 +31,18 @@ pub struct ClaudeEngine {
 
 impl ClaudeEngine {
     pub fn new(config: &Config) -> Result<Self> {
-        let claude_bin = std::env::var("CLAUDE_BIN")
-            .unwrap_or_else(|_| config.llm.claude_bin.clone());
+        let claude_bin =
+            std::env::var("CLAUDE_BIN").unwrap_or_else(|_| config.llm.claude_bin.clone());
 
-        let config_dir = std::env::var("CLAUDE_CONFIG_DIR")
-            .ok()
-            .or_else(|| {
-                if config.llm.claude_config_dir.is_empty() {
-                    None
-                } else {
-                    Some(config.llm.claude_config_dir.clone())
-                }
-            });
+        let config_dir = std::env::var("CLAUDE_CONFIG_DIR").ok().or_else(|| {
+            if config.llm.claude_config_dir.is_empty() {
+                None
+            } else {
+                Some(config.llm.claude_config_dir.clone())
+            }
+        });
 
-        let model = std::env::var("CLAUDE_MODEL")
-            .unwrap_or_else(|_| config.llm.model.clone());
+        let model = std::env::var("CLAUDE_MODEL").unwrap_or_else(|_| config.llm.model.clone());
 
         let max_turns = config.llm.max_turns;
         let timeout_secs = config.llm.timeout_secs;
@@ -75,15 +72,26 @@ impl ClaudeEngine {
 
     /// Send a message to Claude and return the plain-text response.
     pub async fn generate(&self, ctx: &GenerateContext<'_>) -> Result<String> {
-        let system_prompt = prompts::system_prompt(&self.personality, &self.agent_name, ctx.tools, Some(&self.timezone), Some(&self.locale), ctx.prompt_skills);
+        let system_prompt = prompts::system_prompt(
+            &self.personality,
+            &self.agent_name,
+            ctx.tools,
+            Some(&self.timezone),
+            Some(&self.locale),
+            ctx.prompt_skills,
+        );
         let mut cmd = Command::new(&self.claude_bin);
 
         cmd.arg("-p")
-            .arg("--output-format").arg("text")
-            .arg("--model").arg(&self.model)
-            .arg("--max-turns").arg(self.max_turns.to_string())
+            .arg("--output-format")
+            .arg("text")
+            .arg("--model")
+            .arg(&self.model)
+            .arg("--max-turns")
+            .arg(self.max_turns.to_string())
             .arg("--dangerously-skip-permissions")
-            .arg("--append-system-prompt").arg(&system_prompt);
+            .arg("--append-system-prompt")
+            .arg(&system_prompt);
 
         if let Some(dir) = &self.config_dir {
             cmd.env("CLAUDE_CONFIG_DIR", dir);
@@ -114,9 +122,9 @@ impl ClaudeEngine {
         let output = if self.timeout_secs > 0 {
             let timeout = Duration::from_secs(self.timeout_secs);
             match tokio::time::timeout(timeout, child.wait_with_output()).await {
-                Ok(result) => result.map_err(|e| {
-                    SafeAgentError::Llm(format!("claude CLI failed: {e}"))
-                })?,
+                Ok(result) => {
+                    result.map_err(|e| SafeAgentError::Llm(format!("claude CLI failed: {e}")))?
+                }
                 Err(_) => {
                     warn!(timeout_secs = self.timeout_secs, "claude CLI timed out");
                     return Err(SafeAgentError::Llm(format!(
@@ -126,9 +134,10 @@ impl ClaudeEngine {
                 }
             }
         } else {
-            child.wait_with_output().await.map_err(|e| {
-                SafeAgentError::Llm(format!("claude CLI failed: {e}"))
-            })?
+            child
+                .wait_with_output()
+                .await
+                .map_err(|e| SafeAgentError::Llm(format!("claude CLI failed: {e}")))?
         };
 
         if !output.status.success() {
@@ -145,11 +154,12 @@ impl ClaudeEngine {
             )));
         }
 
-        let response = String::from_utf8_lossy(&output.stdout)
-            .trim()
-            .to_string();
+        let response = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
-        info!(response_len = response.len(), "claude CLI response received");
+        info!(
+            response_len = response.len(),
+            "claude CLI response received"
+        );
 
         if response.is_empty() {
             return Err(SafeAgentError::Llm(
