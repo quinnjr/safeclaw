@@ -7,6 +7,10 @@ use tokio::sync::Mutex;
 use crate::error::Result;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(
+    dead_code,
+    reason = "episodes are recorded, but nothing reads them back yet"
+)]
 pub struct Episode {
     pub id: i64,
     pub trigger: String,
@@ -53,6 +57,10 @@ impl EpisodicMemory {
     }
 
     /// Retrieve recent episodes (newest first).
+    #[allow(
+        dead_code,
+        reason = "episodes are recorded, but nothing reads them back yet"
+    )]
     pub async fn recent(&self, limit: usize, user_id: Option<&str>) -> Result<Vec<Episode>> {
         let db = self.db.lock().await;
 
@@ -83,6 +91,10 @@ impl EpisodicMemory {
     }
 
     /// Search episodes by keyword in summary or outcome.
+    #[allow(
+        dead_code,
+        reason = "episodes are recorded, but nothing reads them back yet"
+    )]
     pub async fn search(&self, query: &str, limit: usize) -> Result<Vec<Episode>> {
         let db = self.db.lock().await;
         let pattern = format!("%{query}%");
@@ -99,6 +111,10 @@ impl EpisodicMemory {
     }
 
     /// Count total episodes.
+    #[allow(
+        dead_code,
+        reason = "episodes are recorded, but nothing reads them back yet"
+    )]
     pub async fn count(&self) -> Result<i64> {
         let db = self.db.lock().await;
         let count: i64 = db.query_row("SELECT COUNT(*) FROM episodes", [], |r| r.get(0))?;
@@ -106,6 +122,10 @@ impl EpisodicMemory {
     }
 }
 
+#[allow(
+    dead_code,
+    reason = "episodes are recorded, but nothing reads them back yet"
+)]
 fn map_episode(row: &rusqlite::Row) -> rusqlite::Result<Episode> {
     let actions_str: String = row.get(3)?;
     let actions: Vec<EpisodeAction> = serde_json::from_str(&actions_str).unwrap_or_default();

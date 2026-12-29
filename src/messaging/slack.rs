@@ -28,6 +28,7 @@ impl SlackBackend {
     }
 
     /// Post a message with Block Kit blocks for rich content.
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     async fn post_blocks(
         &self,
         channel: &str,

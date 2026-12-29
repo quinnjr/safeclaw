@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 /// and others fall back to a text representation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[allow(dead_code, reason = "no caller sends rich messages yet")]
 pub enum RichContent {
     Image {
         url: String,
@@ -32,6 +33,7 @@ pub enum RichContent {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(dead_code, reason = "no caller sends rich messages yet")]
 pub struct InlineButton {
     pub label: String,
     pub data: String,
@@ -41,6 +43,7 @@ pub struct InlineButton {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code, reason = "no caller sends rich messages yet")]
 pub enum ButtonStyle {
     #[default]
     Link,
@@ -50,6 +53,7 @@ pub enum ButtonStyle {
 
 impl RichContent {
     /// Plain-text fallback for backends that don't support rich messages.
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     pub fn to_text_fallback(&self) -> String {
         match self {
             RichContent::Image { url, caption } => match caption {

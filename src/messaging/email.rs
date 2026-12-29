@@ -24,6 +24,7 @@ pub struct EmailBackend {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code, reason = "the email backend is not registered yet")]
 pub enum EmailProvider {
     Gmail,
     Microsoft,
@@ -41,6 +42,7 @@ pub struct Email {
 }
 
 impl EmailBackend {
+    #[allow(dead_code, reason = "the email backend is not registered yet")]
     pub fn new(
         provider: EmailProvider,
         access_token: String,
@@ -275,10 +277,12 @@ impl EmailBackend {
         Ok(values.iter().map(parse_graph_message).collect())
     }
 
-    pub fn from_email(&self) -> &str {
+    #[allow(dead_code, reason = "the email backend is not registered yet")]
+    pub fn sender_address(&self) -> &str {
         &self.from_email
     }
 
+    #[allow(dead_code, reason = "the email backend is not registered yet")]
     pub fn provider(&self) -> EmailProvider {
         self.provider
     }

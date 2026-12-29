@@ -52,6 +52,7 @@ impl UserModel {
     }
 
     /// Get a specific profile entry by key.
+    #[allow(dead_code, reason = "the user profile is only read as a whole so far")]
     pub async fn get(&self, user_id: Option<&str>, key: &str) -> Result<Option<ProfileEntry>> {
         let db = self.db.lock().await;
         let uid = user_id.unwrap_or("");
@@ -85,6 +86,7 @@ impl UserModel {
     }
 
     /// Remove a profile entry.
+    #[allow(dead_code, reason = "nothing removes single profile entries yet")]
     pub async fn remove(&self, user_id: Option<&str>, key: &str) -> Result<bool> {
         let db = self.db.lock().await;
         let uid = user_id.unwrap_or("");

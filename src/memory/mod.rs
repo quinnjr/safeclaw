@@ -96,6 +96,7 @@ impl MemoryManager {
 
     /// Semantic search over knowledge graph nodes.
     /// Falls back to FTS5 if embeddings are unavailable or fail.
+    #[allow(dead_code, reason = "for semantic recall, which is not connected yet")]
     pub async fn semantic_search_knowledge(
         &self,
         query: &str,

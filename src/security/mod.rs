@@ -411,6 +411,10 @@ impl Default for ProcessLimits {
 
 impl ProcessLimits {
     /// Restrictive limits for skill processes.
+    #[allow(
+        dead_code,
+        reason = "skill processes do not get limits of their own yet"
+    )]
     pub fn skill() -> Self {
         Self {
             max_memory_bytes: 1024 * 1024 * 1024,   // 1 GiB

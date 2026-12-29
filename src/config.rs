@@ -103,6 +103,10 @@ pub struct Config {
     pub memory: MemoryConfig,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "daimon"),
+        allow(dead_code, reason = "only read by the daimon build")
+    )]
     pub mcp: McpConfig,
 }
 
@@ -111,6 +115,10 @@ pub struct Config {
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct McpConfig {
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "daimon"),
+        allow(dead_code, reason = "only read by the daimon build")
+    )]
     pub servers: Vec<McpServerEntry>,
 }
 
@@ -129,6 +137,10 @@ pub struct McpConfig {
 /// url = "http://localhost:8080/mcp"
 /// ```
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(feature = "daimon"),
+    allow(dead_code, reason = "only read by the daimon build")
+)]
 pub struct McpServerEntry {
     pub name: String,
 
@@ -360,12 +372,20 @@ pub struct LlmConfig {
 
     /// Use GPU acceleration for local inference (requires CUDA).
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "local"),
+        allow(dead_code, reason = "only read by the local build")
+    )]
     pub use_gpu: bool,
 
     /// Maximum context length for local inference.
     /// Caps the model's KV cache size to reduce VRAM usage.
     /// If unset, uses the model's native context length.
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "local"),
+        allow(dead_code, reason = "only read by the local build")
+    )]
     pub max_context_len: Option<usize>,
 }
 
@@ -380,6 +400,10 @@ pub struct ToolsConfig {
     pub web: WebToolConfig,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "browser"),
+        allow(dead_code, reason = "only read by the browser build")
+    )]
     pub browser: BrowserToolConfig,
 
     #[serde(default)]
@@ -401,6 +425,10 @@ pub struct ToolsConfig {
     pub screen: ScreenToolConfig,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "daimon"),
+        allow(dead_code, reason = "only read by the daimon build")
+    )]
     pub trading: TradingToolConfig,
 }
 
@@ -423,6 +451,10 @@ pub struct WebToolConfig {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(feature = "browser"),
+    allow(dead_code, reason = "only read by the browser build")
+)]
 pub struct BrowserToolConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -491,6 +523,10 @@ pub struct ScreenToolConfig {
 /// the runtime on/off switch in `trading_config` (controlled from the
 /// dashboard).
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(
+    not(feature = "daimon"),
+    allow(dead_code, reason = "only read by the daimon build")
+)]
 pub struct TradingToolConfig {
     #[serde(default)]
     pub enabled: bool,
@@ -681,9 +717,17 @@ pub struct DiscordConfig {
     pub enabled: bool,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "discord"),
+        allow(dead_code, reason = "only read by the discord build")
+    )]
     pub allowed_guild_ids: Vec<u64>,
 
     #[serde(default)]
+    #[cfg_attr(
+        not(feature = "discord"),
+        allow(dead_code, reason = "only read by the discord build")
+    )]
     pub allowed_channel_ids: Vec<u64>,
 }
 
@@ -757,6 +801,10 @@ pub struct EmailConfig {
 
     /// Monitor inbox for new messages every N seconds (0 = disabled).
     #[serde(default)]
+    #[allow(
+        dead_code,
+        reason = "accepted in the config, but inbox monitoring is not built yet"
+    )]
     pub monitor_interval_secs: u64,
 }
 

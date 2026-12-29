@@ -104,6 +104,10 @@ impl EmbeddingEngine {
     }
 
     /// Store an embedding for a given source row.
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
     pub async fn store_embedding(
         &self,
         source_table: &str,
@@ -122,6 +126,10 @@ impl EmbeddingEngine {
     }
 
     /// Generate and store an embedding for archival memory content.
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
     pub async fn embed_archival(&self, entry_id: i64, content: &str) -> Result<()> {
         match self.embed_text(content).await {
             Ok(vec) => {
@@ -136,6 +144,10 @@ impl EmbeddingEngine {
     }
 
     /// Generate and store an embedding for a knowledge node.
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
     pub async fn embed_knowledge_node(
         &self,
         node_id: i64,
@@ -210,6 +222,10 @@ impl EmbeddingEngine {
     }
 
     /// Remove the stored embedding for a source row.
+    #[allow(
+        dead_code,
+        reason = "embeddings are searched, but nothing writes them yet"
+    )]
     pub async fn remove_embedding(&self, source_table: &str, source_id: i64) -> Result<()> {
         let db = self.db.lock().await;
         db.execute(
@@ -220,12 +236,20 @@ impl EmbeddingEngine {
     }
 
     /// Check if Ollama is reachable and the embedding model is available.
+    #[allow(
+        dead_code,
+        reason = "for the embeddings setup, which is not connected yet"
+    )]
     pub async fn health_check(&self) -> bool {
         let url = format!("{}/api/tags", self.base_url);
         self.client.get(&url).send().await.is_ok()
     }
 }
 
+#[allow(
+    dead_code,
+    reason = "embeddings are searched, but nothing writes them yet"
+)]
 fn embedding_to_blob(embedding: &[f32]) -> Vec<u8> {
     embedding.iter().flat_map(|f| f.to_le_bytes()).collect()
 }

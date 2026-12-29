@@ -1026,6 +1026,10 @@ pub async fn delete_skill(
 
 #[derive(Deserialize)]
 pub struct ChatAttachment {
+    #[allow(
+        dead_code,
+        reason = "received, but the chat does not use attachments yet"
+    )]
     /// Base64-encoded file data (without data URI prefix).
     pub data: String,
     /// MIME type (e.g. "image/png", "audio/ogg", "application/pdf").

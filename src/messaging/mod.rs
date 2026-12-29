@@ -48,11 +48,13 @@ pub trait MessagingBackend: Send + Sync {
     async fn send_typing(&self, channel: &str) -> Result<()>;
 
     /// Whether this backend supports rich content (images, files, buttons).
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     fn supports_rich_messages(&self) -> bool {
         false
     }
 
     /// Send rich content. Falls back to text on backends that don't override.
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     async fn send_rich(&self, channel: &str, content: &RichContent) -> Result<()> {
         self.send_message(channel, &content.to_text_fallback())
             .await
@@ -135,6 +137,7 @@ impl MessagingManager {
     }
 
     /// Send rich content to the primary channel of every registered backend.
+    #[allow(dead_code, reason = "no caller sends rich messages yet")]
     pub async fn send_rich_all(&self, content: &RichContent) {
         for backend in &self.backends {
             let platform = backend.platform_name();
